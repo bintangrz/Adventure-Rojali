@@ -36,6 +36,9 @@ var _npc_wait: float = 0.0
 func _ready() -> void:
 	home_pos = global_position
 	add_to_group("player" if is_player else "npc")
+	floor_max_angle = deg_to_rad(52.0)
+	floor_stop_on_slope = true
+	safe_margin = 0.02
 	_build_model()
 	_npc_timer = randf() * 3.0
 
@@ -45,34 +48,66 @@ func _build_model() -> void:
 	_model.name = "Model"
 	add_child(_model)
 
-	var skin := _material(skin_color)
-	var shirt := _material(shirt_color)
-	var pants := _material(pants_color)
-	var hair := _material(hair_color)
-	var eye := _material(Color(0.10, 0.10, 0.14))
-	var shoe := _material(Color(0.30, 0.24, 0.18))
+	var skin := TextureFactory.material(skin_color, "plaster", 1.0, 0.65)
+	var shirt := TextureFactory.material(shirt_color, "plaster", 1.5, 0.70)
+	var pants := TextureFactory.material(pants_color, "wood", 1.5, 0.80)
+	var hair := TextureFactory.material(hair_color, "wood", 1.0, 0.75)
+	var white := TextureFactory.material(Color(1.0, 1.0, 1.0), "plaster", 1.0, 0.55)
+	var eye := TextureFactory.material(Color(0.08, 0.08, 0.12), "plaster", 1.0, 0.25)
+	var shoe := TextureFactory.material(Color(0.86, 0.28, 0.18), "wood", 1.0, 0.60)
+	var bandana := TextureFactory.material(Color(0.96, 0.28, 0.20), "plaster", 1.0, 0.65)
+	var buckle := TextureFactory.material(Color(1.0, 0.82, 0.22), "plaster", 1.0, 0.35)
 
-	_box(_model, Vector3(0.62, 0.72, 0.38), Vector3(0, 1.05, 0), shirt)
-	_box(_model, Vector3(0.66, 0.16, 0.42), Vector3(0, 0.72, 0), pants)
-	_sphere(_model, 0.36, Vector3(0, 1.70, 0), skin, Vector3(1.0, 1.05, 0.95))
-	_sphere(_model, 0.37, Vector3(0, 1.92, -0.03), hair, Vector3(1.03, 0.52, 1.02))
-	_sphere(_model, 0.055, Vector3(-0.13, 1.74, 0.32), eye)
-	_sphere(_model, 0.055, Vector3(0.13, 1.74, 0.32), eye)
-	_sphere(_model, 0.07, Vector3(0, 1.58, 0.34), _material(Color(0.90, 0.48, 0.45)), Vector3(1.2, 0.5, 0.5))
+	# Bayangan contact shadow biar karakter nggak kelihatan melayang
+	var shadow_shape := CylinderMesh.new()
+	shadow_shape.top_radius = 0.56
+	shadow_shape.bottom_radius = 0.56
+	shadow_shape.height = 0.02
+	shadow_shape.radial_segments = 14
+	var shadow := MeshInstance3D.new()
+	shadow.mesh = shadow_shape
+	shadow.position = Vector3(0, 0.04, 0)
+	var shadow_mat := StandardMaterial3D.new()
+	shadow_mat.albedo_color = Color(0.05, 0.08, 0.10, 0.35)
+	shadow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shadow_mat.roughness = 1.0
+	shadow.material_override = shadow_mat
+	add_child(shadow)
 
-	_arm_l = _pivot(_model, Vector3(-0.40, 1.33, 0))
-	_arm_r = _pivot(_model, Vector3(0.40, 1.33, 0))
-	_box(_arm_l, Vector3(0.18, 0.62, 0.20), Vector3(0, -0.30, 0), shirt)
-	_box(_arm_r, Vector3(0.18, 0.62, 0.20), Vector3(0, -0.30, 0), shirt)
-	_sphere(_arm_l, 0.10, Vector3(0, -0.63, 0), skin)
-	_sphere(_arm_r, 0.10, Vector3(0, -0.63, 0), skin)
+	# Badan bulbous + sabuk ala Crash Bandicoot
+	_sphere(_model, 0.44, Vector3(0, 1.12, 0), shirt, Vector3(0.95, 1.05, 0.78))
+	_cyl_shape(_model, 0.43, 0.43, 0.16, Vector3(0, 0.76, 0), pants)
+	_box(_model, Vector3(0.18, 0.14, 0.10), Vector3(0, 0.76, 0.38), buckle)
 
-	_leg_l = _pivot(_model, Vector3(-0.17, 0.68, 0))
-	_leg_r = _pivot(_model, Vector3(0.17, 0.68, 0))
-	_box(_leg_l, Vector3(0.22, 0.62, 0.24), Vector3(0, -0.30, 0), pants)
-	_box(_leg_r, Vector3(0.22, 0.62, 0.24), Vector3(0, -0.30, 0), pants)
-	_box(_leg_l, Vector3(0.24, 0.14, 0.34), Vector3(0, -0.62, 0.05), shoe)
-	_box(_leg_r, Vector3(0.24, 0.14, 0.34), Vector3(0, -0.62, 0.05), shoe)
+	# Kepala besar ekspresif
+	_sphere(_model, 0.40, Vector3(0, 1.78, 0.04), skin, Vector3(1.06, 1.0, 0.96))
+	_sphere(_model, 0.41, Vector3(0, 2.02, -0.04), hair, Vector3(1.04, 0.46, 1.0))
+	_box(_model, Vector3(0.88, 0.18, 0.12), Vector3(0, 1.98, 0.34), bandana)
+	_box(_model, Vector3(0.16, 0.55, 0.10), Vector3(-0.38, 1.72, -0.30), bandana, Vector3(0, 0, deg_to_rad(18)))
+	_sphere(_model, 0.14, Vector3(-0.16, 1.82, 0.34), white, Vector3(1.0, 1.15, 0.6))
+	_sphere(_model, 0.14, Vector3(0.16, 1.82, 0.34), white, Vector3(1.0, 1.15, 0.6))
+	_sphere(_model, 0.065, Vector3(-0.14, 1.82, 0.41), eye, Vector3(1.0, 1.1, 0.6))
+	_sphere(_model, 0.065, Vector3(0.18, 1.82, 0.41), eye, Vector3(1.0, 1.1, 0.6))
+	_box(_model, Vector3(0.16, 0.05, 0.06), Vector3(-0.16, 1.97, 0.38), hair, Vector3(0, 0, deg_to_rad(-12)))
+	_box(_model, Vector3(0.16, 0.05, 0.06), Vector3(0.16, 1.97, 0.38), hair, Vector3(0, 0, deg_to_rad(12)))
+	_sphere(_model, 0.11, Vector3(0.01, 1.65, 0.42), skin, Vector3(1.0, 0.85, 1.15))
+	_box(_model, Vector3(0.22, 0.045, 0.05), Vector3(0.01, 1.54, 0.38), hair)
+
+	# Lengan + sarung tangan besar
+	_arm_l = _pivot(_model, Vector3(-0.46, 1.40, 0))
+	_arm_r = _pivot(_model, Vector3(0.46, 1.40, 0))
+	_cyl_shape(_arm_l, 0.11, 0.10, 0.55, Vector3(0, -0.27, 0), shirt)
+	_cyl_shape(_arm_r, 0.11, 0.10, 0.55, Vector3(0, -0.27, 0), shirt)
+	_sphere(_arm_l, 0.17, Vector3(0, -0.60, 0.02), white, Vector3(1.0, 0.9, 1.0))
+	_sphere(_arm_r, 0.17, Vector3(0, -0.60, 0.02), white, Vector3(1.0, 0.9, 1.0))
+
+	# Kaki + sepatu besar
+	_leg_l = _pivot(_model, Vector3(-0.19, 0.70, 0))
+	_leg_r = _pivot(_model, Vector3(0.19, 0.70, 0))
+	_cyl_shape(_leg_l, 0.13, 0.12, 0.55, Vector3(0, -0.26, 0), pants)
+	_cyl_shape(_leg_r, 0.13, 0.12, 0.55, Vector3(0, -0.26, 0), pants)
+	_sphere(_leg_l, 0.19, Vector3(0, -0.56, 0.09), shoe, Vector3(0.85, 0.58, 1.45))
+	_sphere(_leg_r, 0.19, Vector3(0, -0.56, 0.09), shoe, Vector3(0.85, 0.58, 1.45))
 
 
 func _material(color: Color) -> StandardMaterial3D:
@@ -89,9 +124,24 @@ func _pivot(parent: Node3D, pos: Vector3) -> Node3D:
 	return n
 
 
-func _box(parent: Node3D, size: Vector3, pos: Vector3, m: Material) -> void:
+func _box(parent: Node3D, size: Vector3, pos: Vector3, m: Material, rot: Vector3 = Vector3.ZERO) -> void:
 	var mesh := BoxMesh.new()
 	mesh.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	mi.material_override = m
+	parent.add_child(mi)
+
+
+func _cyl_shape(parent: Node3D, top_r: float, bottom_r: float, height: float, pos: Vector3, m: Material) -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = top_r
+	mesh.bottom_radius = bottom_r
+	mesh.height = height
+	mesh.radial_segments = 10
+	mesh.rings = 1
 	var mi := MeshInstance3D.new()
 	mi.mesh = mesh
 	mi.position = pos
@@ -137,6 +187,10 @@ func interact() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var ground := World.height(global_position.x, global_position.z)
+	if global_position.y < ground - 0.35:
+		global_position.y = ground + 0.25
+		velocity.y = 0.0
 	if not is_on_floor():
 		velocity.y -= GRAVITY * delta
 	elif velocity.y < 0.0:

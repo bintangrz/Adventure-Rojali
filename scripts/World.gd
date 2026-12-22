@@ -39,25 +39,33 @@ static func height(x: float, z: float) -> float:
 	return h
 
 
-static func biome_color(x: float, y: float, z: float) -> Color:
+static func biome_color(x: float, y: float, z: float, slope_y: float = 1.0) -> Color:
 	var n := sin(x * 0.13) * cos(z * 0.11)
+	var c: Color
 	if y < 0.9:
-		return Color(0.95, 0.84, 0.56)
-	if y < 2.2:
-		return Color(0.42, 0.74, 0.34).lerp(Color(0.95, 0.84, 0.56), clampf((y - 0.9) / 1.3, 0.0, 1.0))
-	if y > 30.0:
-		return Color(0.72, 0.68, 0.65)
-	if y > 22.0:
-		return Color(0.55, 0.50, 0.46)
-	if y > 15.0:
-		return Color(0.33, 0.62, 0.29) + Color(n * 0.025, n * 0.035, 0.0)
-	return Color(0.42, 0.76, 0.35) + Color(n * 0.025, n * 0.035, 0.0)
+		c = Color(0.96, 0.82, 0.48)
+	elif y < 2.2:
+		c = Color(0.28, 0.70, 0.24).lerp(Color(0.96, 0.82, 0.48), clampf((y - 0.9) / 1.3, 0.0, 1.0))
+	elif y > 30.0:
+		c = Color(0.82, 0.78, 0.74)
+	elif y > 22.0:
+		c = Color(0.56, 0.50, 0.44)
+	elif y > 15.0:
+		c = Color(0.20, 0.58, 0.20) + Color(n * 0.04, n * 0.05, 0.0)
+	else:
+		c = Color(0.28, 0.72, 0.24) + Color(n * 0.04, n * 0.05, 0.0)
+	# Tebing curam berbatu (kesan Crash Bandicoot)
+	if slope_y < 0.84:
+		var rock := Color(0.66, 0.56, 0.42)
+		c = c.lerp(rock, clampf((0.84 - slope_y) / 0.30, 0.0, 1.0))
+	return c
 
 
 func _ready() -> void:
 	_setup_districts()
 	_build_terrain()
 	_build_water()
+	_build_clouds()
 	_build_scenery()
 	_setup_interactables()
 
@@ -88,13 +96,14 @@ func _build_terrain() -> void:
 			var x := -half + float(gx) * step
 			var z := -half + float(gz) * step
 			var y := height(x, z)
-			positions.append(Vector3(x, y, z))
-			normals.append(Vector3(
+			var n := Vector3(
 				height(x - step, z) - height(x + step, z),
 				2.0 * step,
 				height(x, z - step) - height(x, z + step)
-			).normalized())
-			colors.append(biome_color(x, y, z))
+			).normalized()
+			positions.append(Vector3(x, y, z))
+			normals.append(n)
+			colors.append(biome_color(x, y, z, n.y))
 			uvs.append(Vector2(float(gx) / float(GRID), float(gz) / float(GRID)))
 
 	for gz in range(GRID):
@@ -103,13 +112,13 @@ func _build_terrain() -> void:
 			var b := a + 1
 			var c := a + stride
 			var d := c + 1
-			indices.append_array([a, c, b, b, c, d])
+			indices.append_array([a, b, c, b, d, c])
 			faces.append(positions[a])
-			faces.append(positions[c])
-			faces.append(positions[b])
 			faces.append(positions[b])
 			faces.append(positions[c])
+			faces.append(positions[b])
 			faces.append(positions[d])
+			faces.append(positions[c])
 
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -121,9 +130,8 @@ func _build_terrain() -> void:
 
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	var mat := StandardMaterial3D.new()
+	var mat := TextureFactory.material(Color.WHITE, "detail", 56.0, 0.92)
 	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.95
 	mesh.surface_set_material(0, mat)
 
 	var mi := MeshInstance3D.new()
@@ -143,17 +151,75 @@ func _build_terrain() -> void:
 
 func _build_water() -> void:
 	var plane := PlaneMesh.new()
-	plane.size = Vector2(WORLD_SIZE + 120.0, WORLD_SIZE + 120.0)
+	plane.size = Vector2(WORLD_SIZE + 160.0, WORLD_SIZE + 160.0)
+	plane.subdivide_width = 48
+	plane.subdivide_depth = 48
 	var mi := MeshInstance3D.new()
 	mi.mesh = plane
 	mi.position = Vector3(0, WATER_LEVEL - 0.05, 0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.16, 0.62, 0.86, 0.82)
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.roughness = 0.22
-	mat.metallic = 0.12
+
+	var shader := Shader.new()
+	shader.code = """
+	shader_type spatial;
+	render_mode blend_mix, depth_draw_opaque, cull_back;
+	uniform vec3 shallow : source_color = vec3(0.16, 0.80, 0.88);
+	uniform vec3 deep : source_color = vec3(0.03, 0.42, 0.78);
+	varying vec3 wpos;
+
+	void vertex() {
+		vec4 wp = MODEL_MATRIX * vec4(VERTEX, 1.0);
+		wpos = wp.xyz;
+		VERTEX.y += sin(wp.x * 0.20 + TIME * 1.7) * 0.12
+			+ cos(wp.z * 0.17 - TIME * 1.3) * 0.12;
+	}
+
+	void fragment() {
+		float w1 = sin(wpos.x * 0.35 + TIME * 2.1);
+		float w2 = cos(wpos.z * 0.31 - TIME * 1.7);
+		float wave = w1 * w2;
+		vec3 col = mix(deep, shallow, clamp(0.55 + wave * 0.35, 0.0, 1.0));
+		float foam = smoothstep(0.72, 0.98, wave);
+		float d = length(wpos.xz);
+		float coast = smoothstep(205.0, 226.0, d) * (1.0 - smoothstep(232.0, 248.0, d));
+		col = mix(col, vec3(0.96, 0.99, 1.0), clamp(foam * 0.28 + coast * 0.55, 0.0, 0.7));
+		ALBEDO = col;
+		ROUGHNESS = 0.16;
+		METALLIC = 0.06;
+		ALPHA = 0.90;
+	}
+	"""
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
 	mi.material_override = mat
 	add_child(mi)
+
+
+func _build_clouds() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7788
+	var cloud_root := Node3D.new()
+	cloud_root.name = "Clouds"
+	add_child(cloud_root)
+	for i in range(26):
+		var cluster := Node3D.new()
+		var cx := rng.randf_range(-320.0, 320.0)
+		var cz := rng.randf_range(-320.0, 320.0)
+		var cy := rng.randf_range(85.0, 125.0)
+		cluster.position = Vector3(cx, cy, cz)
+		var mat := TextureFactory.material(Color(1.0, 0.99, 0.96), "plaster", 1.0, 1.0)
+		for j in range(4):
+			var m := SphereMesh.new()
+			m.radius = rng.randf_range(7.0, 13.0)
+			m.height = m.radius * 2.0
+			m.radial_segments = 10
+			m.rings = 6
+			var puff := MeshInstance3D.new()
+			puff.mesh = m
+			puff.position = Vector3(rng.randf_range(-14.0, 14.0), rng.randf_range(-2.0, 3.0), rng.randf_range(-8.0, 8.0))
+			puff.scale = Vector3(1.3, 0.62, 1.0)
+			puff.material_override = mat
+			cluster.add_child(puff)
+		cloud_root.add_child(cluster)
 
 
 func _place(type: String, x: float, z: float, rot: float = 0.0, y_offset: float = 0.0) -> Node3D:

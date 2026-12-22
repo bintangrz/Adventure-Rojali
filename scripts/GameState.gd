@@ -23,8 +23,9 @@ var needs: Dictionary = {
 var money: int = 50000000
 var hour: float = 8.0
 var day: int = 1
-var player_pos: Vector3 = Vector3(0.0, 6.0, 18.0)
+var player_pos: Vector3 = Vector3(0.0, 6.0, 0.0)
 var placed_items: Array = []
+var fruits_collected: int = 0
 var build_mode: bool = false
 var time_scale: float = 1.0
 var _save_timer: float = 0.0
@@ -128,6 +129,7 @@ func save_game() -> void:
 		"day": day,
 		"player_pos": [player_pos.x, player_pos.y, player_pos.z],
 		"placed_items": placed_items,
+		"fruits_collected": fruits_collected,
 	})
 
 
@@ -144,10 +146,11 @@ func load_game() -> void:
 	money = int(data.get("money", money))
 	hour = float(data.get("hour", hour))
 	day = int(data.get("day", day))
-	var p = data.get("player_pos", [0.0, 6.0, 18.0])
+	var p = data.get("player_pos", [0.0, 6.0, 0.0])
 	if p is Array and p.size() == 3:
 		player_pos = Vector3(float(p[0]), float(p[1]), float(p[2]))
 	placed_items = data.get("placed_items", [])
+	fruits_collected = int(data.get("fruits_collected", 0))
 	save_loaded.emit()
 
 
@@ -162,8 +165,9 @@ func reset_game() -> void:
 	money = 50000000
 	hour = 8.0
 	day = 1
-	player_pos = Vector3(0.0, 6.0, 18.0)
+	player_pos = Vector3(0.0, 6.0, 0.0)
 	placed_items = []
+	fruits_collected = 0
 	var dir := DirAccess.open("user://")
 	if dir != null and dir.file_exists("adventure_rojali_sim.save"):
 		dir.remove("adventure_rojali_sim.save")

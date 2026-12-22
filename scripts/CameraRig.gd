@@ -52,8 +52,10 @@ func _process(delta: float) -> void:
 	query.exclude = [target_node.get_rid()]
 	var hit := space.intersect_ray(query)
 	if not hit.is_empty():
-		var safe_dist: float = maxf(2.0, target.distance_to(hit["position"]) - 0.45)
-		desired = target + dir * safe_dist
+		var hit_dist: float = target.distance_to(hit["position"])
+		if hit_dist > 1.2:
+			var safe_dist: float = maxf(2.2, hit_dist - 0.45)
+			desired = target + dir * safe_dist
 
 	global_position = global_position.lerp(desired, clampf(delta * 10.0, 0.0, 1.0))
 	camera.look_at(target)

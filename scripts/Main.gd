@@ -11,6 +11,9 @@ var camera_rig: CameraRig
 var build: BuildMode
 var hud: HUD
 var npcs: Array[Sim] = []
+var _fruits: Array[Dictionary] = []
+var _fruit_root: Node3D
+var _fruit_time: float = 0.0
 var _near_interactable: Dictionary = {}
 
 
@@ -30,7 +33,7 @@ func _ready() -> void:
 	player.shirt_color = Color(0.18, 0.62, 0.90)
 	player.pants_color = Color(0.26, 0.34, 0.52)
 	add_child(player)
-	player.global_position = GameState.player_pos + Vector3(0.0, 0.2, 0.0)
+	player.global_position = _ground_snap(GameState.player_pos)
 
 	camera_rig = CameraRig.new()
 	camera_rig.name = "CameraRig"
@@ -56,21 +59,103 @@ func _ready() -> void:
 
 	_spawn_world_interactables()
 	_spawn_npcs()
+	_spawn_fruits()
 
-	GameState.toast.emit("Selamat datang di Adventure Rojali! Jelajahi Nusantara dan bangun rumahmu.")
+	GameState.toast.emit("Selamat datang di Adventure Rojali! Kumpulkan Buah Rojali dan bangun rumahmu.")
 
 
 func _spawn_world_interactables() -> void:
 	var root := Node3D.new()
 	root.name = "WorldInteractables"
 	add_child(root)
-	for data in world.world_interactables:
+	var crates := [
+		{"id": "crate_v1", "name": "Peti Harta Desa", "type": "crate", "pos": Vector3(10, World.height(10, 16), 16), "rot": 0.3, "action": "crate", "message": "Peti kayu terbuka! Dapat Rp 50.000~", "effect": {"money": 50000, "senang": 8.0}},
+		{"id": "crate_v2", "name": "Peti Taman", "type": "crate", "pos": Vector3(-10, World.height(-10, 14), 14), "rot": -0.4, "action": "crate", "message": "Ada koin di dalam peti! +Rp 50.000", "effect": {"money": 50000, "senang": 8.0}},
+		{"id": "crate_j", "name": "Peti Monas", "type": "crate", "pos": Vector3(-96, World.height(-96, -100), -100), "rot": 0.2, "action": "crate", "message": "Peti di kota! +Rp 75.000", "effect": {"money": 75000, "senang": 10.0}},
+		{"id": "crate_b", "name": "Peti Borobudur", "type": "crate", "pos": Vector3(95, World.height(95, -98), -98), "rot": 0.6, "action": "crate", "message": "Harta di candi! +Rp 75.000", "effect": {"money": 75000, "senang": 10.0}},
+		{"id": "crate_bali", "name": "Peti Pantai", "type": "crate", "pos": Vector3(-128, World.height(-128, 114), 114), "rot": -0.2, "action": "crate", "message": "Peti pantai! +Rp 75.000", "effect": {"money": 75000, "senang": 10.0}},
+	]
+	for data in world.world_interactables + crates:
 		var prop := PropFactory.make(str(data["type"]))
 		prop.position = data["pos"]
 		prop.rotation.y = float(data.get("rot", 0.0))
 		root.add_child(prop)
 		for body in prop.find_children("*", "StaticBody3D", true, false):
 			body.set_meta("interactable", data)
+
+
+func _spawn_fruits() -> void:
+	_fruit_root = Node3D.new()
+	_fruit_root.name = "BuahRojali"
+	add_child(_fruit_root)
+	var trail := [
+		Vector2(4, 16), Vector2(8, 12), Vector2(12, 8), Vector2(16, 2),
+		Vector2(-18, -20), Vector2(-32, -34), Vector2(-48, -48), Vector2(-66, -64),
+		Vector2(-82, -80), Vector2(-96, -92),
+		Vector2(20, -18), Vector2(36, -34), Vector2(52, -50), Vector2(68, -68),
+		Vector2(84, -86),
+		Vector2(26, 24), Vector2(42, 38), Vector2(58, 52), Vector2(74, 66),
+		Vector2(90, 80),
+		Vector2(-22, 28), Vector2(-40, 44), Vector2(-58, 60), Vector2(-76, 76),
+		Vector2(-94, 92), Vector2(-110, 108),
+	]
+	var fruit_mat := TextureFactory.material(Color(1.0, 0.52, 0.10), "plaster", 1.0, 0.35, 0.22)
+	var leaf_mat := TextureFactory.material(Color(0.18, 0.78, 0.28), "grass", 1.0, 0.65)
+	var stem_mat := TextureFactory.material(Color(0.45, 0.30, 0.12), "wood", 1.0)
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.42
+	sphere.height = 0.84
+	sphere.radial_segments = 12
+	sphere.rings = 8
+	var leaf := SphereMesh.new()
+	leaf.radius = 0.20
+	leaf.height = 0.10
+	leaf.radial_segments = 8
+	leaf.rings = 4
+	var stem := CylinderMesh.new()
+	stem.top_radius = 0.04
+	stem.bottom_radius = 0.05
+	stem.height = 0.22
+
+	for i in range(trail.size()):
+		var p: Vector2 = trail[i]
+		var node := Node3D.new()
+		var body := MeshInstance3D.new()
+		body.mesh = sphere
+		body.material_override = fruit_mat
+		node.add_child(body)
+		var lf := MeshInstance3D.new()
+		lf.mesh = leaf
+		lf.position = Vector3(0.16, 0.46, 0)
+		lf.scale = Vector3(1.3, 0.6, 0.8)
+		lf.material_override = leaf_mat
+		node.add_child(lf)
+		var st := MeshInstance3D.new()
+		st.mesh = stem
+		st.position = Vector3(0, 0.48, 0)
+		st.material_override = stem_mat
+		node.add_child(st)
+		var base_y := World.height(p.x, p.y) + 1.15
+		node.position = Vector3(p.x, base_y, p.y)
+		_fruit_root.add_child(node)
+		_fruits.append({"node": node, "pos": Vector3(p.x, base_y, p.y), "phase": float(i) * 0.6, "active": true})
+
+
+func _update_fruits(delta: float) -> void:
+	_fruit_time += delta
+	for f in _fruits:
+		if not f["active"]:
+			continue
+		var node: Node3D = f["node"]
+		node.rotation.y += delta * 2.4
+		node.position.y = f["pos"].y + sin(_fruit_time * 3.0 + f["phase"]) * 0.22
+		if player != null and player.global_position.distance_to(node.position) < 1.9:
+			f["active"] = false
+			node.visible = false
+			GameState.fruits_collected += 1
+			GameState.apply_effect({"money": 25000, "senang": 3.0})
+			GameState.save_game()
+			GameState.toast.emit("Buah Rojali %d! +Rp 25.000" % GameState.fruits_collected)
 
 
 func _spawn_npcs() -> void:
@@ -131,13 +216,17 @@ func _unhandled_input(event: InputEvent) -> void:
 			_try_interact()
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if GameState.build_mode:
 		build.update_preview(camera_rig.last_pointer_pos)
+	_update_fruits(delta)
 	_hud_context()
 
-	if player != null and player.global_position.y < -6.0:
-		_on_teleport(Vector3(0.0, 7.0, 18.0))
+	if player != null:
+		var ground := World.height(player.global_position.x, player.global_position.z)
+		if player.global_position.y < ground - 0.4 or player.global_position.y < -6.0:
+			player.global_position = Vector3(player.global_position.x, ground + 0.25, player.global_position.z)
+			player.velocity.y = 0.0
 
 
 func _hud_context() -> void:
@@ -204,13 +293,18 @@ func _perform_action(data: Dictionary) -> void:
 	GameState.toast.emit(str(data.get("name", "Objek")) + " • " + msg)
 
 
+func _ground_snap(pos: Vector3) -> Vector3:
+	return Vector3(pos.x, World.height(pos.x, pos.z) + 0.25, pos.z)
+
+
 func _on_teleport(pos: Vector3) -> void:
 	if player == null:
 		return
+	var target := _ground_snap(pos)
 	player.clear_destination()
-	player.global_position = pos
+	player.global_position = target
 	player.velocity = Vector3.ZERO
-	GameState.player_pos = pos
+	GameState.player_pos = target
 	GameState.save_game()
 	GameState.toast.emit("Tiba di tujuan!")
 

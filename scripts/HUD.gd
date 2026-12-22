@@ -33,6 +33,7 @@ var build_mode: BuildMode
 
 var _need_bars: Dictionary = {}
 var _mood_label: Label
+var _fruit_label: Label
 var _money_label: Label
 var _time_label: Label
 var _toast_label: Label
@@ -48,6 +49,7 @@ var _interact_button: Button
 var _menu_overlay: PanelContainer
 var _map_menu: PanelContainer
 var _joystick: Control
+var _last_fruit_count: int = -1
 var _minimap: Minimap
 var _joy_vector: Vector2 = Vector2.ZERO
 
@@ -171,6 +173,12 @@ func _build_top_left() -> void:
 	_mood_label.text = "Senang :)"
 	_mood_label.add_theme_font_size_override("font_size", 13)
 	vbox.add_child(_mood_label)
+
+	_fruit_label = Label.new()
+	_fruit_label.text = "Buah Rojali: 0"
+	_fruit_label.add_theme_font_size_override("font_size", 13)
+	_fruit_label.add_theme_color_override("font_color", Color(0.88, 0.38, 0.06))
+	vbox.add_child(_fruit_label)
 
 	for key in GameState.NEED_KEYS:
 		var row := HBoxContainer.new()
@@ -558,5 +566,8 @@ func _process(delta: float) -> void:
 		_speech_timer -= delta
 		if _speech_timer <= 0.0:
 			_speech_panel.visible = false
+	if GameState.fruits_collected != _last_fruit_count:
+		_last_fruit_count = GameState.fruits_collected
+		_fruit_label.text = "Buah Rojali: %d" % _last_fruit_count
 	if player != null:
 		player.joystick = get_joystick_vector()

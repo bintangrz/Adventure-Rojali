@@ -8,31 +8,83 @@ on:
 jobs:
   android:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 60
+    env:
+      GODOT_VERSION: 4.8-stable
+
     steps:
       - uses: actions/checkout@v4
 
-      - name: Kosongkan disk (image Unity besar)
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
-
-      - uses: actions/cache@v4
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
         with:
-          path: Library
-          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
-          restore-keys: Library-Android-
+          distribution: temurin
+          java-version: '17'
 
-      - uses: game-ci/unity-builder@v4
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.1.0'
+
+      - name: Download Godot 4.8 headless
+        run: |
+          mkdir -p "$RUNNER_TEMP/godot"
+          curl -fsSL -o "$RUNNER_TEMP/godot.zip" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          mv "$RUNNER_TEMP/godot/Godot_v${GODOT_VERSION}_linux.x86_64" "$RUNNER_TEMP/godot/godot"
+          chmod +x "$RUNNER_TEMP/godot/godot"
+          echo "$RUNNER_TEMP/godot" >> "$GITHUB_PATH"
+
+      - name: Install Godot export templates
+        run: |
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.8.stable"
+          mkdir -p "$TEMPLATE_DIR"
+          curl -fsSL -o "$RUNNER_TEMP/templates.tpz" \
+            "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          unzip -q "$RUNNER_TEMP/templates.tpz" -d "$RUNNER_TEMP/templates"
+          cp "$RUNNER_TEMP/templates/templates/"* "$TEMPLATE_DIR/"
+          ls -lh "$TEMPLATE_DIR/android_debug.apk"
+
+      - name: Configure Android SDK, Java, and debug keystore
+        run: |
+          ANDROID_DIR="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          keytool -keyalg RSA -genkeypair -alias androiddebugkey \
+            -keypass android -keystore "$HOME/.android/debug.keystore" \
+            -storepass android -dname "CN=Android Debug,O=Android,C=US" \
+            -validity 9999 -deststoretype pkcs12
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_DIR"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+          cat "$HOME/.config/godot/editor_settings-4.8.tres"
+
+      - name: Import project
+        run: |
+          godot --headless --path . --editor --quit || true
+          godot --headless --path . --editor --quit || true
+
+      - name: Export Android APK
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          targetPlatform: Android
-          buildMethod: BuildScript.Build
-          versioning: None
+          GODOT_ANDROID_KEYSTORE_DEBUG_PATH: /home/runner/.android/debug.keystore
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+        run: |
+          mkdir -p build
+          godot --headless --path . --export-debug "Android" "$GITHUB_WORKSPACE/build/AdventureRojali.apk"
+          APKSIGNER=$(find "${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools" -name apksigner | head -1)
+          "$APKSIGNER" verify --verbose --print-certs build/AdventureRojali.apk
+          ls -lh build/AdventureRojali.apk
 
       - uses: actions/upload-artifact@v4
         with:
           name: AdventureRojali-APK
-          path: build/**/*.apk
+          path: build/AdventureRojali.apk
           if-no-files-found: error

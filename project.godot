@@ -1,0 +1,36 @@
+; Engine configuration file.
+; Adventure Rojali - Life-Sim 3D Nusantara (Godot 4.8)
+
+config_version=5
+
+[application]
+
+config/name="Adventure Rojali"
+config/description="Life-sim open-world 3D ala The Sims dengan peta Nusantara: Desa Jawa, Monas, Borobudur, Bromo, dan Pantai Bali."
+run/main_scene="res://scenes/Main.tscn"
+config/features=PackedStringArray("4.8", "Mobile")
+config/icon="res://icon.svg"
+
+[autoload]
+
+GameState="*res://scripts/GameState.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/handheld/orientation=0
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[physics]
+
+common/physics_ticks_per_second=60
+
+[rendering]
+
+renderer/rendering_method="mobile"
+renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
+environment/defaults/default_clear_color=Color(0.47, 0.74, 0.95, 1)
+anti_aliasing/quality/msaa_3d=0

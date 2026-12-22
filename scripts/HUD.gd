@@ -337,12 +337,16 @@ class Joystick extends Control:
 		_knob = ColorRect.new()
 		_knob.color = Color(0.98, 0.88, 0.60, 0.9)
 		_knob.size = Vector2(52, 52)
-		_knob.position = (size - _knob.size) * 0.5
+		_knob.position = Vector2(44, 44)
+		_center = size * 0.5
 		add_child(_knob)
 
 	func _draw() -> void:
+		_center = size * 0.5
 		draw_circle(size * 0.5, 62.0, Color(0.25, 0.20, 0.14, 0.30))
 		draw_circle(size * 0.5, 58.0, Color(0.98, 0.95, 0.86, 0.35))
+		if not _active:
+			_knob.position = _center - _knob.size * 0.5
 
 	func _gui_input(event: InputEvent) -> void:
 		if event is InputEventScreenTouch or event is InputEventMouseButton:

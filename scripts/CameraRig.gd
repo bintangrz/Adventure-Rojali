@@ -13,6 +13,7 @@ var distance: float = 16.0
 var min_distance: float = 6.0
 var max_distance: float = 34.0
 var camera: Camera3D
+var last_pointer_pos: Vector2 = Vector2.ZERO
 
 var _pointer_down: bool = false
 var _drag_start: Vector2 = Vector2.ZERO
@@ -61,6 +62,7 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
+		last_pointer_pos = mb.position
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
 				_pointer_down = true
@@ -82,6 +84,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			pitch = clampf(pitch - mm.relative.y * 0.004, deg_to_rad(-72.0), deg_to_rad(-12.0))
 	elif event is InputEventScreenTouch:
 		var st := event as InputEventScreenTouch
+		last_pointer_pos = st.position
 		if st.pressed and _active_touch_id == -1:
 			_active_touch_id = st.index
 			_drag_start = st.position
@@ -93,6 +96,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_active_touch_id = -1
 	elif event is InputEventScreenDrag:
 		var sd := event as InputEventScreenDrag
+		last_pointer_pos = sd.position
 		if sd.index == _active_touch_id:
 			_drag_dist += sd.relative.length()
 			if _drag_dist >= 14.0:

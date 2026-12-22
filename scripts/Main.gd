@@ -133,7 +133,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(_delta: float) -> void:
 	if GameState.build_mode:
-		build.update_preview(get_viewport().get_mouse_position())
+		build.update_preview(camera_rig.last_pointer_pos)
 	_hud_context()
 
 	if player != null and player.global_position.y < -6.0:

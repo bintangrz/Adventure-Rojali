@@ -1,0 +1,415 @@
+extends Node3D
+## Adventure Rojali: open world third-person di kota bergaya Indonesia.
+
+const HudScript := preload("res://scripts/hud.gd")
+const CityScript := preload("res://scripts/city.gd")
+const HumanScript := preload("res://scripts/human.gd")
+const WALK := 3.2
+const RUN := 7.0
+
+var city: Node3D
+var hud: CanvasLayer
+var player: CharacterBody3D
+var player_model: Node3D
+var camera: Camera3D
+var arm: SpringArm3D
+var rig: Node3D
+
+var yaw := 0.0
+var pitch := -0.24
+var look_idle := 9.0
+var vehicles: Array = []     # CharacterBody3D dengan meta: kind, speed
+var riding: CharacterBody3D
+var traffic: Array = []
+var walkers: Array = []
+var busy := 0.0              # sisa waktu animasi pukul
+var money := 0
+var mission := {}            # type, step, target
+var marker: Node3D
+var message_timer := 0.0
+var rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	rng.seed = 7
+	city = CityScript.new()
+	add_child(city)
+	_build_player()
+	_build_vehicles()
+	_build_people()
+	_build_marker()
+	hud = HudScript.new()
+	add_child(hud)
+	hud.action.connect(_on_action)
+	hud.look.connect(func(relative: Vector2):
+		yaw -= relative.x * 0.006
+		pitch = clampf(pitch - relative.y * 0.004, -0.9, 0.15)
+		look_idle = 0.0)
+	_new_mission("ojek")
+	hud.toast("Halo Rojali! Ikuti titik kuning di peta.")
+
+
+# ---------------------------------------------------------------- pembuatan
+
+func _capsule_body(radius: float, height: float) -> CharacterBody3D:
+	var body := CharacterBody3D.new()
+	var shape := CollisionShape3D.new()
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = radius
+	capsule.height = height
+	shape.shape = capsule
+	shape.position.y = height / 2
+	body.add_child(shape)
+	return body
+
+
+func _person(tint: Color, lod: int) -> Node3D:
+	var person: Node3D = HumanScript.new()
+	add_child(person)
+	person.setup(tint, lod)
+	return person
+
+
+func _build_player() -> void:
+	player = _capsule_body(0.35, 1.8)
+	player.position = Vector3(3, 0.1, 14)
+	add_child(player)
+	player_model = _person(Color(1.0, 0.25, 0.22), 0)
+	player_model.add_peci()
+	player_model.reparent(player, false)
+	player_model.rotation.y = PI
+
+	rig = Node3D.new()
+	add_child(rig)
+	arm = SpringArm3D.new()
+	arm.spring_length = 4.2
+	arm.margin = 0.3
+	arm.add_excluded_object(player.get_rid())
+	rig.add_child(arm)
+	camera = Camera3D.new()
+	camera.fov = 62
+	camera.far = 600
+	arm.add_child(camera)
+	rig.position = player.position + Vector3(0, 1.7, 0)
+
+
+func _add_vehicle(kind: String, pos: Vector3, heading: float, color: Color) -> CharacterBody3D:
+	var body := CharacterBody3D.new()
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.9, 1.0, 2.1) if kind == "motor" else Vector3(2.0, 1.1, 4.4)
+	shape.shape = box
+	shape.position.y = box.size.y / 2 + 0.05
+	body.add_child(shape)
+	if kind == "motor":
+		var model: Node3D = load("res://models/motor.glb").instantiate()
+		model.scale = Vector3.ONE * 1.25
+		body.add_child(model)
+	else:
+		body.add_child(city.car_model(color))
+	body.position = pos
+	body.rotation.y = heading
+	body.set_meta("kind", kind)
+	body.set_meta("speed", 0.0)
+	add_child(body)
+	vehicles.append(body)
+	return body
+
+
+func _build_vehicles() -> void:
+	_add_vehicle("motor", Vector3(5.2, 0.05, 8), PI, Color.BLACK)
+	_add_vehicle("mobil", Vector3(-3.6, 0.05, 2), PI, Color("#c4121a"))
+	_add_vehicle("motor", Vector3(43, 0.05, -30), 0, Color.BLACK)
+	_add_vehicle("mobil", Vector3(-43, 0.05, 30), 0, Color("#1565c0"))
+	# Lalu lintas: berjalan lurus di jalurnya lalu berputar ke ujung lagi.
+	var colors := [Color("#eceff1"), Color("#ffb300"), Color("#2e7d32"), Color("#37474f")]
+	for i in 8:
+		var along_z := i % 2 == 0
+		var road: float = [-40.0, 0.0, 40.0, 80.0][int(i / 2.0)] - (40.0 if not along_z else 0.0)
+		var direction := 1.0 if i % 4 < 2 else -1.0
+		var car: Node3D = city.car_model(colors[i % 4])
+		add_child(car)
+		var offset := rng.randf_range(-70, 70)
+		var lane := 2.6 * direction
+		car.position = Vector3(road - lane, 0, offset) if along_z else Vector3(offset, 0, road + lane)
+		car.rotation.y = (0.0 if direction > 0 else PI) if along_z else direction * PI / 2
+		traffic.append({"node": car, "speed": rng.randf_range(6, 10)})
+
+
+func _build_people() -> void:
+	var shirts := [Color.WHITE, Color(0.35, 0.6, 1), Color(0.4, 0.9, 0.45), Color(1, 0.65, 0.25), Color(0.8, 0.45, 1)]
+	for i in 14:
+		var model := _person(shirts[i % 5], 2)
+		var block_x := float(rng.randi_range(-2, 1)) * 40.0 + 20.0
+		var block_z := float(rng.randi_range(-2, 1)) * 40.0 + 20.0
+		var half := 13.6
+		var points := [Vector3(block_x - half, 0.16, block_z - half), Vector3(block_x + half, 0.16, block_z - half),
+			Vector3(block_x + half, 0.16, block_z + half), Vector3(block_x - half, 0.16, block_z + half)]
+		var start := rng.randi_range(0, 3)
+		model.position = points[start]
+		var walker := {"node": model, "points": points, "next": (start + 1) % 4, "down": 0.0}
+		model.play("walk")
+		walkers.append(walker)
+
+
+func _build_marker() -> void:
+	marker = Node3D.new()
+	add_child(marker)
+	var beam := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 1.4
+	mesh.bottom_radius = 1.4
+	mesh.height = 14
+	mesh.cap_top = false
+	mesh.cap_bottom = false
+	beam.mesh = mesh
+	var material := StandardMaterial3D.new()
+	material.albedo_color = Color(1.0, 0.85, 0.1, 0.3)
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam.material_override = material
+	beam.position.y = 7
+	marker.add_child(beam)
+
+
+# ---------------------------------------------------------------- misi
+
+## Titik acak di trotoar tepi jalan.
+func _random_spot() -> Vector3:
+	var road := float(rng.randi_range(-1, 1)) * 40.0
+	var along := rng.randf_range(-65, 65)
+	var side := 6.0 if rng.randf() < 0.5 else -6.0
+	return Vector3(road + side, 0.16, along) if rng.randf() < 0.5 else Vector3(along, 0.16, road + side)
+
+
+func _new_mission(type: String) -> void:
+	var target := _random_spot()
+	while target.distance_to(player.position) < 30:
+		target = _random_spot()
+	mission = {"type": type, "step": 0, "target": target}
+	if type == "copet":
+		var thief := _person(Color(0.08, 0.08, 0.08), 1)
+		thief.position = target
+		mission["thief"] = thief
+	marker.position = target
+
+
+func _mission_text() -> String:
+	if mission.type == "copet":
+		return "Misi: tangkap copet berbaju hitam (PUKUL)"
+	return "Misi ojek: " + ("jemput penumpang" if mission.step == 0 else "antar ke tujuan (naik motor)")
+
+
+func _reward(amount: int, text: String) -> void:
+	money += amount
+	hud.toast(text + "  +Rp" + str(amount))
+
+
+func _update_mission() -> void:
+	if mission.type != "ojek":
+		return
+	var body: Node3D = riding if riding else player
+	if Vector2(body.position.x - mission.target.x, body.position.z - mission.target.z).length() > 4.0:
+		return
+	if riding == null or riding.get_meta("kind") != "motor":
+		if message_timer <= 0:
+			hud.toast("Naik motor dulu untuk narik ojek.")
+			message_timer = 4
+		return
+	if mission.step == 0:
+		mission.step = 1
+		var next := _random_spot()
+		while next.distance_to(body.position) < 50:
+			next = _random_spot()
+		mission.target = next
+		marker.position = next
+		hud.toast("Penumpang naik. Antar ke tujuan!")
+	else:
+		_reward(25000, "Sampai tujuan!")
+		_new_mission("copet")
+
+
+# ---------------------------------------------------------------- aksi
+
+func _nearest_vehicle() -> CharacterBody3D:
+	var found: CharacterBody3D
+	var best := 3.4
+	for v in vehicles:
+		var d: float = v.position.distance_to(player.position)
+		if d < best:
+			best = d
+			found = v
+	return found
+
+
+func _on_action(id: String) -> void:
+	if id == "naik":
+		if riding:
+			_dismount()
+		else:
+			var v := _nearest_vehicle()
+			if v:
+				_mount(v)
+	elif id == "lompat" and riding == null and player.is_on_floor():
+		player.velocity.y = 6.0
+		busy = 0
+	elif id == "pukul" and riding == null and busy <= 0:
+		busy = 0.45
+		player_model.anim.play("punch", 0.08)
+		_hit()
+
+
+func _hit() -> void:
+	var forward := player_model.global_basis.z.normalized()
+	if mission.type == "copet":
+		var thief: Node3D = mission.thief
+		var to := thief.position - player.position
+		if to.length() < 2.4 and forward.dot(to.normalized()) > 0.3:
+			thief.play("down")
+			get_tree().create_timer(2.5).timeout.connect(thief.queue_free)
+			_reward(50000, "Copet tertangkap!")
+			_new_mission("ojek")
+			return
+	for w in walkers:
+		var to: Vector3 = w.node.position - player.position
+		if w.down <= 0 and to.length() < 1.8 and forward.dot(to.normalized()) > 0.3:
+			w.down = 3.0
+			w.node.play("down")
+			money = maxi(money - 5000, 0)
+			hud.toast("Jangan pukul warga!  -Rp5000")
+			return
+
+
+func _mount(v: CharacterBody3D) -> void:
+	riding = v
+	player.get_child(0).disabled = true
+	player.velocity = Vector3.ZERO
+	arm.add_excluded_object(v.get_rid())
+	arm.spring_length = 6.5
+	player_model.visible = v.get_meta("kind") == "motor"
+	player_model.play("sit")
+	yaw = v.rotation.y + PI
+
+
+func _dismount() -> void:
+	var side := riding.global_basis.x.normalized()
+	var space := get_world_3d().direct_space_state
+	var spot := riding.position + side * 1.8
+	var query := PhysicsRayQueryParameters3D.create(riding.position + Vector3.UP, spot + Vector3.UP)
+	query.exclude = [riding.get_rid()]
+	if space.intersect_ray(query):
+		spot = riding.position - side * 1.8
+	riding.set_meta("speed", 0.0)
+	arm.remove_excluded_object(riding.get_rid())
+	arm.spring_length = 4.2
+	riding = null
+	player.position = spot + Vector3(0, 0.2, 0)
+	player.get_child(0).disabled = false
+	player_model.visible = true
+	player_model.play("idle")
+
+
+# ---------------------------------------------------------------- loop
+
+func _physics_process(delta: float) -> void:
+	var stick: Vector2 = hud.stick
+	stick += Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	stick = stick.limit_length(1.0)
+	busy -= delta
+	message_timer -= delta
+	look_idle += delta
+
+	if riding:
+		_drive(stick, delta)
+	else:
+		_walk(stick, delta)
+	_move_world(delta)
+	_update_mission()
+	_update_camera(delta)
+
+	var near := _nearest_vehicle() if riding == null else null
+	var label := "TURUN" if riding else ("NAIK" if near else "")
+	var speed: float = absf(riding.get_meta("speed")) * 3.6 if riding else 0.0
+	hud.refresh(label, money, _mission_text(), int(speed))
+	hud.minimap.update_view(riding.position if riding else player.position, yaw, mission.target, vehicles)
+
+
+func _walk(stick: Vector2, delta: float) -> void:
+	var direction := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw)
+	var fast: bool = hud.running or Input.is_key_pressed(KEY_SHIFT)
+	var speed := RUN if fast else WALK
+	if busy > 0:
+		speed = 0.0
+	player.velocity.x = direction.x * speed
+	player.velocity.z = direction.z * speed
+	player.velocity.y -= 18.0 * delta
+	player.move_and_slide()
+	if direction.length() > 0.1 and speed > 0:
+		player_model.rotation.y = lerp_angle(player_model.rotation.y, atan2(direction.x, direction.z), 12 * delta)
+	if busy > 0:
+		return
+	if not player.is_on_floor() and absf(player.velocity.y) > 1.0:
+		player_model.play("jump")
+	elif direction.length() > 0.1:
+		player_model.play("run" if fast else "walk")
+	else:
+		player_model.play("idle")
+
+
+func _drive(stick: Vector2, delta: float) -> void:
+	var top: float = 24.0 if riding.get_meta("kind") == "mobil" else 20.0
+	if not hud.running:
+		top *= 0.65
+	var speed: float = riding.get_meta("speed")
+	speed = move_toward(speed, -stick.y * top, (20.0 if absf(stick.y) > 0.1 else 8.0) * delta)
+	var turn := clampf(speed / 6.0, -1.0, 1.0)
+	riding.rotation.y -= stick.x * turn * 1.9 * delta
+	var forward := riding.global_basis.z.normalized()
+	riding.velocity = forward * speed + Vector3(0, -6, 0)
+	riding.move_and_slide()
+	riding.set_meta("speed", Vector3(riding.velocity.x, 0, riding.velocity.z).dot(forward))
+	player.position = riding.position
+	player_model.rotation.y = riding.rotation.y
+	player_model.position = Vector3(0, 0.1, -0.2) if riding.get_meta("kind") == "motor" else Vector3.ZERO
+	if look_idle > 1.5 and absf(speed) > 2:
+		yaw = lerp_angle(yaw, riding.rotation.y + PI, 3 * delta)
+
+
+func _move_world(delta: float) -> void:
+	if riding == null:
+		player_model.position = Vector3.ZERO
+	var me: Node3D = riding if riding else player
+	for t in traffic:
+		var car: Node3D = t.node
+		var forward := car.basis.z
+		# Berhenti kalau pemain ada di depan.
+		var to := me.position - car.position
+		var ahead := to.dot(forward)
+		if ahead > 0 and ahead < 7 and absf(to.dot(car.basis.x)) < 2.2:
+			continue
+		car.position += forward * t.speed * delta
+		if absf(car.position.x) > 85:
+			car.position.x = -signf(car.position.x) * 85
+		if absf(car.position.z) > 85:
+			car.position.z = -signf(car.position.z) * 85
+	for w in walkers:
+		if w.down > 0:
+			w.down -= delta
+			if w.down <= 0:
+				w.node.play("walk")
+			continue
+		var node: Node3D = w.node
+		var target: Vector3 = w.points[w.next]
+		node.position = node.position.move_toward(target, 1.4 * delta)
+		var d := target - node.position
+		if d.length() < 0.05:
+			w.next = (w.next + 1) % 4
+		else:
+			node.rotation.y = atan2(d.x, d.z)
+
+
+func _update_camera(delta: float) -> void:
+	var body: Node3D = riding if riding else player
+	rig.position = rig.position.lerp(body.position + Vector3(0, 1.75, 0), 1.0 - exp(-14 * delta))
+	rig.rotation = Vector3(pitch, yaw, 0)

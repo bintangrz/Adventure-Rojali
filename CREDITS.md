@@ -1,0 +1,5 @@
+# Kredit aset
+
+- `models/hero.glb`: tubuh manusia dibuat dengan MPFB2 / MakeHuman, CC0 1.0. Diambil dari sthak34-sudo/UIC-campus-game (client/public/models/characters/player_base.glb).
+- `models/hero_anims.glb`: Universal Animation Library oleh Quaternius, CC0 1.0, dari repo yang sama (player_anims_cc0.glb).
+- `models/motor.glb` dan `models/Textures/`: Kenney Starter Kit Racing, CC0 1.0.

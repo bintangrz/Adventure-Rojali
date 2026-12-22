@@ -15,4 +15,4 @@ Joystick kiri untuk bergerak, geser layar untuk memutar kamera, tahan GAS / LARI
 Buka halaman **Releases** di repo ini, unduh `AdventureRojali.apk`, lalu pasang di HP.
 Ini APK uji coba: hapus versi lama sebelum memasang versi baru.
 
-Setiap push ke `main` otomatis membangun APK baru. Tidak perlu akun atau lisensi apa pun.
+Setiap push ke branch `open-world` otomatis membangun APK baru. Tidak perlu akun atau lisensi apa pun.

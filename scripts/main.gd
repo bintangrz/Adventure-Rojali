@@ -130,7 +130,7 @@ func _build_player() -> void:
 	rig.add_child(arm)
 	camera = Camera3D.new()
 	camera.fov = 62
-	camera.far = 700
+	camera.far = 900
 	arm.add_child(camera)
 	rig.position = player.position + Vector3(0, 1.7, 0)
 
@@ -190,8 +190,8 @@ func _build_vehicles() -> void:
 	_add_vehicle("truk", Vector3(200, 0.05, -180), PI / 2, Color("#6d4c41"))
 	# Lalu lintas: berjalan lurus, lalu muncul lagi di sekitar pemain.
 	var colors := [Color("#eceff1"), Color("#1e88e5"), Color("#2e7d32"), Color("#37474f"), Color("#f9a825"), Color("#c62828")]
-	var roads := [-240.0, -200.0, -160.0, -120.0, -80.0, -40.0, 0.0, 40.0, 80.0, 120.0, 160.0, 200.0, 240.0]
-	for i in 44:
+	var roads := [-320.0, -280.0, -240.0, -200.0, -160.0, -120.0, -80.0, -40.0, 0.0, 40.0, 80.0, 120.0, 160.0, 200.0, 240.0, 280.0, 320.0]
+	for i in 54:
 		var along_z := i % 2 == 0
 		var road: float = roads[i % roads.size()]
 		var direction := 1.0 if i % 4 < 2 else -1.0
@@ -204,7 +204,7 @@ func _build_vehicles() -> void:
 			vkind = "truk"
 		var car: Node3D = city.car_model(colors[i % colors.size()], vkind)
 		add_child(car)
-		var offset := rng.randf_range(-280, 280)
+		var offset := rng.randf_range(-360, 360)
 		var lane := 2.6 * direction
 		car.position = Vector3(road - lane, 0, offset) if along_z else Vector3(offset, 0, road + lane)
 		car.rotation.y = (0.0 if direction > 0 else PI) if along_z else direction * PI / 2
@@ -222,8 +222,8 @@ func _loop_around(block_x: float, block_z: float) -> Array:
 
 
 func _place_walker(walker: Dictionary, around: Vector3) -> void:
-	var block_x := clampf(floorf(around.x / 40) * 40 + 20 + rng.randi_range(-2, 2) * 40, -300, 300)
-	var block_z := clampf(floorf(around.z / 40) * 40 + 20 + rng.randi_range(-2, 2) * 40, -300, 300)
+	var block_x := clampf(floorf(around.x / 40) * 40 + 20 + rng.randi_range(-3, 3) * 40, -380, 380)
+	var block_z := clampf(floorf(around.z / 40) * 40 + 20 + rng.randi_range(-3, 3) * 40, -380, 380)
 	walker.points = _loop_around(block_x, block_z)
 	var start := rng.randi_range(0, 3)
 	walker.next = (start + 1) % 4
@@ -295,11 +295,11 @@ func _random_spot() -> Vector3:
 	var here := player.position if player else Vector3.ZERO
 	var side := 6.0 if rng.randf() < 0.5 else -6.0
 	if rng.randf() < 0.5:
-		var road := clampf(snappedf(here.x, 40) + rng.randi_range(-4, 4) * 40, -320, 320)
-		var x := clampf(road + side, -314, 314)
-		return Vector3(x, 0.16, clampf(here.z + rng.randf_range(-180, 180), -310, 310))
-	var road_z := clampf(snappedf(here.z, 40) + rng.randi_range(-4, 4) * 40, -320, 320)
-	return Vector3(clampf(here.x + rng.randf_range(-180, 180), -310, 310), 0.16, clampf(road_z + side, -314, 314))
+		var road := clampf(snappedf(here.x, 40) + rng.randi_range(-5, 5) * 40, -400, 400)
+		var x := clampf(road + side, -394, 394)
+		return Vector3(x, 0.16, clampf(here.z + rng.randf_range(-220, 220), -390, 390))
+	var road_z := clampf(snappedf(here.z, 40) + rng.randi_range(-5, 5) * 40, -400, 400)
+	return Vector3(clampf(here.x + rng.randf_range(-220, 220), -390, 390), 0.16, clampf(road_z + side, -394, 394))
 
 
 func _new_mission(type: String) -> void:
@@ -636,14 +636,14 @@ func _move_world(delta: float) -> void:
 		var gap := car.position - me.position
 		var run: float = gap.z if t.along_z else gap.x
 		var side: float = gap.x if t.along_z else gap.z
-		var out: bool = absf(car.position.x) > 325 or absf(car.position.z) > 325
-		if out or absf(run) > 220 or absf(side) > 180:
+		var out: bool = absf(car.position.x) > 405 or absf(car.position.z) > 405
+		if out or absf(run) > 260 or absf(side) > 220:
 			# Pindah ke jalan dekat pemain, di depan atau belakang yang jauh.
 			var way: float = forward.z if t.along_z else forward.x
-			var road := clampf(snappedf(me.position.x if t.along_z else me.position.z, 40) + rng.randi_range(-3, 3) * 40, -320, 320)
-			var start: float = (me.position.z if t.along_z else me.position.x) - way * rng.randf_range(120, 240)
-			if absf(start) > 324:
-				start = -way * 324
+			var road := clampf(snappedf(me.position.x if t.along_z else me.position.z, 40) + rng.randi_range(-4, 4) * 40, -400, 400)
+			var start: float = (me.position.z if t.along_z else me.position.x) - way * rng.randf_range(150, 300)
+			if absf(start) > 404:
+				start = -way * 404
 			car.position = Vector3(road + t.lane, 0, start) if t.along_z else Vector3(start, 0, road + t.lane)
 			car.reset_physics_interpolation()
 	for person in people_still:
@@ -656,7 +656,7 @@ func _move_world(delta: float) -> void:
 				w.node.play("walk")
 			continue
 		var node: Node3D = w.node
-		if node.position.distance_to(me.position) > 180:
+		if node.position.distance_to(me.position) > 220:
 			_place_walker(w, me.position)
 		var target: Vector3 = w.points[w.next]
 		node.position = node.position.move_toward(target, 1.4 * delta)

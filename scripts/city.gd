@@ -2,31 +2,35 @@ extends Node3D
 ## Kota Indonesia: kampung, ruko, pasar, masjid, SPBU, sawah, sungai, Monas, dan taman.
 ## Semua benda diam digabung per material dan per petak supaya ringan di HP.
 
-## Peta 16x16 petak (sangat luas, nuansa rute lintas kota ala BUSSID), baris paling atas = utara.
+## Peta 20x20 petak (super luas, nuansa rute lintas kota ala BUSSID), baris paling atas = utara.
 ## g gedung, r ruko, m masjid, s sawah, M monas, t taman, k kampung, p pasar, b SPBU, c candi, h hutan, l lapangan
 ## T terminal bus, o gerbang tol, R rest area, P pos polisi
 const LAYOUT := [
-	"hhssshhTshhsshhk",
-	"hskksskkrskkskhT",
-	"ssRRsskkssRRssks",
-	"kkooTssppssToohk",
-	"shhhhhsskmkhhhss",
-	"sTssTsTkkrkcsTsT",
-	"skksssrmstslkssk",
-	"hrPkkkrMtssgkPrh",
-	"sskkkkkeLggkkssh",
-	"TprrprkkbkggrpTo",
-	"sksookrlrpkksksk",
-	"hhsosshkTmshohhT",
-	"ksRRsskkssRRssks",
-	"koopTspbspToopkh",
-	"hskksshhsskksshs",
-	"hhsshhTTshhsshhT",
+	"hhsshhTsshhssTshhssh",
+	"hskkssrrsskkssrrskkh",
+	"ssRRsskkssRRsskkssRs",
+	"kkooTTsppssTTsppookT",
+	"sshhsskksshhsskksshs",
+	"TskkrrssTTssrrkkssTk",
+	"shhhhhhhsskmkhhhhhhs",
+	"sTssssTsTkkrkcsssTsT",
+	"skksssssrmstslsskkss",
+	"hrPkkkkkrMtssgrkPkrh",
+	"sskkkkkkkeLggkkkksssh",
+	"TprrprprkkbkggrpprTo",
+	"sksookokrlrpkkooskks",
+	"hhsosssshkTmshsohhTs",
+	"ksRRsskkssRRsskkssRs",
+	"koopTspbssbspTppookT",
+	"sshhssrrsshhssrrsshs",
+	"TskksskksTTskksskkTk",
+	"hskkrrsshhoossrrkksh",
+	"hhsshhTTsshhssTThhss",
 ]
 const KINDS := {"g": "gedung", "r": "ruko", "m": "masjid", "s": "sawah", "M": "monas", "t": "taman",
 	"k": "kampung", "p": "pasar", "e": "pecel", "L": "mall", "b": "spbu", "c": "candi", "h": "hutan", "l": "lapangan",
 	"T": "terminal", "o": "tol", "R": "rest", "P": "polisi"}
-const HALF := 320
+const HALF := 400
 const CURB := 0.16
 const SKY_SHADER := """
 shader_type sky;
@@ -67,15 +71,15 @@ func _ready() -> void:
 
 static func centers() -> Array:
 	var result: Array = []
-	for row in 16:
-		for column in 16:
+	for row in 20:
+		for column in 20:
 			result.append(Vector3(column * 40 - HALF + 20, 0, row * 40 - HALF + 20))
 	return result
 
 
 static func kind_at(center: Vector3) -> String:
-	var row := clampi(int((center.z + HALF) / 40), 0, 15)
-	var col := clampi(int((center.x + HALF) / 40), 0, 15)
+	var row := clampi(int((center.z + HALF) / 40), 0, 19)
+	var col := clampi(int((center.x + HALF) / 40), 0, 19)
 	return KINDS[LAYOUT[row][col]]
 
 
@@ -912,7 +916,7 @@ func _street_life() -> void:
 
 ## Latar di luar area main: rumah, pepohonan, sungai, gunung, dan pagar tak terlihat.
 func _edges() -> void:
-	for i in range(-24, 25):
+	for i in range(-30, 31):
 		for side in [-1.0, 1.0]:
 			_house(Vector3(i * 14.0, 0, side * (HALF + 13.0)), 0.0 if side < 0 else PI)
 			_house(Vector3(side * (HALF + 13.0), 0, i * 14.0), PI / 2 if side < 0 else -PI / 2)

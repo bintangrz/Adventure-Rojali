@@ -155,6 +155,17 @@ func _scenery(s: float, index: int) -> void:
 	if region == 3 and s > TOWNS[2][1] + 480 and s < TOWNS[2][1] + 640:
 		_bridge(p, side, turn)
 		return
+	if index % 14 == 3:
+		_gantry(p, side, forward, region)
+	if index % 3 == 0:
+		_flag(p - side * 8.6)
+	if index % 23 == 11:
+		_spbu(p - side * 24.0, atan2(side.x, side.z))
+		return
+	if index % 31 == 17:
+		_mosque(p + side * 34.0, turn)
+	if index % 40 == 20:
+		_volcano(p + side * 230.0)
 	for way in [-1.0, 1.0]:
 		var out: Vector3 = side * way
 		var face := atan2(-out.x, -out.z)
@@ -204,6 +215,54 @@ func _scenery(s: float, index: int) -> void:
 			var post: Vector3 = p - side * 9.0
 			city.cyl(0.12, 0.12, 3.5, city.mat(Color("#8a9099"), 0.4, 0.6), post + Vector3(0, 1.75, 0))
 			city.sign_board("%s  %d m" % [town[0], int(ahead)], post + Vector3(0, 3.6, 0), atan2(-forward.x, -forward.z), 6.0, Color("#1b5e20"))
+
+
+func _gantry(p: Vector3, side: Vector3, forward: Vector3, region: int) -> void:
+	var metal: Material = city.mat(Color("#8a9099"), 0.4, 0.6)
+	for way in [-1.0, 1.0]:
+		city.cyl(0.16, 0.16, 6.6, metal, p + side * way * 8.2 + Vector3(0, 3.3, 0))
+	city.box(Vector3(16.6, 0.2, 0.2), metal, p + Vector3(0, 6.6, 0), Vector3(0, atan2(forward.x, forward.z), 0))
+	var next: String = TOWNS[region % TOWNS.size()][0]
+	city.sign_board("%s  lurus" % next, p - side * 3.4 + Vector3(0, 6.0, 0), atan2(-forward.x, -forward.z), 6.2, Color("#1b5e20"))
+	city.sign_board("%s  lurus" % TOWNS[(region + 3) % TOWNS.size()][0], p + side * 3.4 + Vector3(0, 6.0, 0), atan2(forward.x, forward.z), 6.2, Color("#1b5e20"))
+
+
+func _flag(pos: Vector3) -> void:
+	city.cyl(0.05, 0.07, 4.6, city.mat(Color("#d9dde2"), 0.3, 0.7), pos + Vector3(0, 2.3, 0), Vector3.ZERO, 6)
+	city.box(Vector3(1.2, 0.42, 0.04), city.mat(Color("#d81f26"), 0.8), pos + Vector3(0.62, 4.35, 0))
+	city.box(Vector3(1.2, 0.42, 0.04), city.mat(Color("#f7f7f7"), 0.8), pos + Vector3(0.62, 3.93, 0))
+
+
+func _spbu(pos: Vector3, face: float) -> void:
+	var front := Vector3(sin(face), 0, cos(face))
+	var right := Vector3(front.z, 0, -front.x)
+	var white: Material = city.mat(Color("#eceff1"), 0.6)
+	var red: Material = city.mat(Color("#c62828"), 0.5)
+	city.box(Vector3(24, 0.08, 18), city.tex("concrete", Color(0.7, 0.7, 0.72), 0.4), pos + Vector3(0, -0.01, 0), Vector3(0, face, 0))
+	city.box(Vector3(20, 0.9, 11), red, pos + Vector3(0, 5.2, 0), Vector3(0, face, 0))
+	city.box(Vector3(20.2, 0.25, 11.2), white, pos + Vector3(0, 4.9, 0), Vector3(0, face, 0))
+	for k in [-6.0, 0.0, 6.0]:
+		city.cyl(0.25, 0.25, 4.8, white, pos + right * k + Vector3(0, 2.4, 0), Vector3.ZERO, 8)
+		city.box(Vector3(0.8, 1.8, 0.7), red, pos + right * k + front * 2.2 + Vector3(0, 0.9, 0), Vector3(0, face, 0))
+		city.collider(Vector3(1.2, 3, 1.2), pos + right * k + Vector3(0, 1.5, 0))
+	city.sign_board("SPBU ROJALI", pos + front * 5.7 + Vector3(0, 5.2, 0), face, 8.0, Color("#b71c1c"))
+
+
+func _mosque(pos: Vector3, turn: float) -> void:
+	var wall: Material = city.mat(Color("#f4f1e6"), 0.8)
+	var green: Material = city.mat(Color("#1f7a4d"), 0.35, 0.4)
+	city.box(Vector3(10, 6, 12), wall, pos + Vector3(0, 3, 0), Vector3(0, turn, 0))
+	city.ball(3.6, green, pos + Vector3(0, 6.4, 0))
+	for k in [-6.5, 6.5]:
+		var tower: Vector3 = pos + Vector3(sin(turn), 0, cos(turn)) * k
+		city.cyl(0.6, 0.75, 12, wall, tower + Vector3(0, 6, 0), Vector3.ZERO, 10)
+		city.cyl(0.0, 0.9, 1.8, green, tower + Vector3(0, 12.9, 0), Vector3.ZERO, 10)
+	city.collider(Vector3(10, 6, 10), pos + Vector3(0, 3, 0))
+
+
+func _volcano(pos: Vector3) -> void:
+	city.cyl(14.0, 130.0, 85.0, city.mat(Color("#54708a"), 1.0), pos + Vector3(0, 42.0, 0), Vector3.ZERO, 20)
+	city.cyl(75.0, 135.0, 28.0, city.mat(Color("#3f6b45"), 1.0), pos + Vector3(0, 13.9, 0), Vector3.ZERO, 20)
 
 
 func _tower(pos: Vector3, turn: float, seed_value: int) -> void:

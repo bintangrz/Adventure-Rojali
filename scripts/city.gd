@@ -28,13 +28,20 @@ float noise(vec2 p) {
 	f = f * f * (3.0 - 2.0 * f);
 	return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
 }
+uniform float day = 1.0;
+uniform float dusk = 0.0;
 void sky() {
 	float up = max(EYEDIR.y, 0.0);
-	vec3 color = mix(vec3(0.96, 0.83, 0.68), vec3(0.15, 0.36, 0.74), pow(up, 0.45));
+	vec3 horizon = mix(vec3(0.78, 0.86, 0.95), vec3(0.98, 0.66, 0.42), dusk);
+	vec3 color = mix(horizon, vec3(0.15, 0.40, 0.80), pow(up, 0.45));
 	vec2 p = EYEDIR.xz / (up + 0.12) * 1.6;
 	float cloud = noise(p) * 0.55 + noise(p * 2.3) * 0.3 + noise(p * 5.1) * 0.15;
 	cloud = smoothstep(0.48, 0.8, cloud) * smoothstep(0.02, 0.2, up);
-	COLOR = mix(color, vec3(0.98, 0.97, 0.95), cloud);
+	color = mix(color, vec3(0.98, 0.97, 0.95), cloud);
+	// Malam: langit gelap berbintang.
+	float star = step(0.996, hash(floor(EYEDIR.xz / (up + 0.2) * 220.0))) * step(0.05, up);
+	vec3 night = mix(vec3(0.07, 0.09, 0.18), vec3(0.01, 0.02, 0.07), up) + vec3(star * 0.8);
+	COLOR = mix(night, color, day);
 }
 """
 
@@ -860,6 +867,54 @@ func _wheel(parent: Node3D, pos: Vector3, radius: float) -> void:
 		m.radial_segments = 16
 		m.rings = 1
 		_part(parent, m, data[2], pos, Vector3(0, 0, PI / 2))
+
+
+## Motor buatan sendiri (tanpa merek): "bebek", "klasik", atau "matic". Depan ke +Z.
+func motor_model(kind: String, color: Color) -> Node3D:
+	var bike := Node3D.new()
+	var paint := mat(color, 0.2, 0.4)
+	var black := mat(Color("#17181b"), 0.7)
+	var chrome := mat(Color("#c9ced4"), 0.25, 0.9)
+	var radius := 0.24 if kind == "klasik" else 0.3
+	for z in [-0.66, 0.68]:
+		for data in [[radius, 0.11 if kind == "bebek" else 0.15, black], [radius * 0.58, 0.16 if kind != "bebek" else 0.12, chrome]]:
+			var m := CylinderMesh.new()
+			m.top_radius = data[0]
+			m.bottom_radius = data[0]
+			m.height = data[1]
+			m.radial_segments = 16
+			m.rings = 1
+			_part(bike, m, data[2], Vector3(0, radius, z), Vector3(0, 0, PI / 2))
+	match kind:
+		"bebek":
+			_extrude([Vector2(-0.9, 0.62), Vector2(-0.35, 0.45), Vector2(0.05, 0.36), Vector2(0.4, 0.62), Vector2(0.55, 0.92),
+				Vector2(0.38, 0.95), Vector2(0.1, 0.62), Vector2(-0.15, 0.72), Vector2(-0.88, 0.78)], 0.26, paint, bike)
+			_part(bike, _box_mesh(Vector3(0.24, 0.09, 0.72)), black, Vector3(0, 0.8, -0.42))
+			_part(bike, _box_mesh(Vector3(0.3, 0.24, 0.3)), chrome, Vector3(0, 0.4, 0.02))
+		"klasik":
+			_extrude([Vector2(-0.95, 0.35), Vector2(-0.2, 0.28), Vector2(-0.1, 0.55), Vector2(-0.18, 0.74), Vector2(-0.62, 0.76), Vector2(-0.93, 0.58)], 0.46, paint, bike)
+			_part(bike, _box_mesh(Vector3(0.34, 0.06, 0.62)), black, Vector3(0, 0.28, 0.12))
+			_extrude([Vector2(0.36, 0.26), Vector2(0.55, 0.28), Vector2(0.62, 0.98), Vector2(0.48, 1.0)], 0.46, paint, bike)
+			_part(bike, _box_mesh(Vector3(0.24, 0.09, 0.56)), black, Vector3(0, 0.81, -0.46))
+		_:
+			_extrude([Vector2(-0.95, 0.66), Vector2(-0.6, 0.4), Vector2(0.15, 0.3), Vector2(0.4, 0.34), Vector2(0.72, 0.7), Vector2(0.55, 1.0),
+				Vector2(0.34, 0.9), Vector2(0.2, 0.52), Vector2(-0.05, 0.54), Vector2(-0.2, 0.76), Vector2(-0.92, 0.82)], 0.34, paint, bike)
+			_part(bike, _box_mesh(Vector3(0.28, 0.09, 0.72)), black, Vector3(0, 0.82, -0.48))
+			_part(bike, _box_mesh(Vector3(0.36, 0.06, 0.6)), black, Vector3(0, 0.31, -0.05))
+	# Setang, garpu, lampu depan dan belakang.
+	_part(bike, _box_mesh(Vector3(0.09, 0.62, 0.09)), chrome, Vector3(0, 0.64, 0.6), Vector3(-0.32, 0, 0))
+	_part(bike, _box_mesh(Vector3(0.66, 0.05, 0.05)), black, Vector3(0, 1.06, 0.45))
+	var head := mat(Color("#fffbe0"))
+	head.emission_enabled = true
+	head.emission = Color("#fff3b0")
+	_part(bike, _box_mesh(Vector3(0.2, 0.15, 0.14)), paint, Vector3(0, 0.98, 0.52))
+	_part(bike, _box_mesh(Vector3(0.14, 0.1, 0.03)), head, Vector3(0, 0.98, 0.6))
+	var tail := mat(Color("#ff2020"))
+	tail.emission_enabled = true
+	tail.emission = Color("#aa0000")
+	_part(bike, _box_mesh(Vector3(0.14, 0.08, 0.05)), tail, Vector3(0, 0.72, -0.95))
+	_part(bike, _box_mesh(Vector3(0.09, 0.09, 0.7)), chrome, Vector3(0.2, 0.3, -0.55))
+	return bike
 
 
 func bus_model(color: Color) -> Node3D:

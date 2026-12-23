@@ -109,6 +109,47 @@ var toast_label: Label
 var toast_time := 0.0
 
 
+## Jam analog; ketuk untuk memajukan waktu 3 jam.
+class Clock extends Control:
+	var clock: Node
+
+	func _init() -> void:
+		custom_minimum_size = Vector2(110, 140)
+		size = custom_minimum_size
+
+	func _process(_delta: float) -> void:
+		queue_redraw()
+
+	func _gui_input(event: InputEvent) -> void:
+		if clock and event is InputEventMouseButton and event.pressed:
+			clock.skip()
+
+	func _draw() -> void:
+		if clock == null:
+			return
+		var c := Vector2(55, 55)
+		draw_circle(c, 52, Color("#20232a"))
+		draw_circle(c, 48, Color("#f5f1e6"))
+		for i in 12:
+			var d := Vector2.from_angle(i * TAU / 12)
+			draw_line(c + d * (39 if i % 3 == 0 else 43), c + d * 47, Color("#20232a"), 4.0 if i % 3 == 0 else 2.0)
+		var minutes: float = clock.minutes
+		var hour := Vector2.from_angle(fposmod(minutes, 720.0) / 720.0 * TAU - PI / 2)
+		var minute := Vector2.from_angle(fposmod(minutes, 60.0) / 60.0 * TAU - PI / 2)
+		draw_line(c, c + hour * 26, Color("#20232a"), 6.0)
+		draw_line(c, c + minute * 40, Color("#c62828"), 3.0)
+		draw_circle(c, 4, Color("#20232a"))
+		var h := int(minutes / 60.0)
+		var part := "Malam" if h >= 19 or h < 5 else ("Pagi" if h < 11 else ("Siang" if h < 15 else "Sore"))
+		var text := "%02d:%02d %s" % [h, int(minutes) % 60, part]
+		draw_string_outline(ThemeDB.fallback_font, Vector2(-10, 130), text, HORIZONTAL_ALIGNMENT_CENTER, 130, 20, 6, Color.BLACK)
+		draw_string(ThemeDB.fallback_font, Vector2(-10, 130), text, HORIZONTAL_ALIGNMENT_CENTER, 130, 20, Color.WHITE)
+
+
+var clock: Clock
+var info: Label
+
+
 func _ready() -> void:
 	minimap = Minimap.new()
 	minimap.position = Vector2(24, 24)
@@ -121,11 +162,16 @@ func _ready() -> void:
 		b.radius = data[2]
 		add_child(b)
 		buttons[data[0]] = b
+	clock = Clock.new()
+	add_child(clock)
+	info = _label(14, Color(1, 1, 1, 0.8))
 	money_label = _label(34, Color("#ffe066"))
 	mission_label = _label(24, Color.WHITE)
 	toast_label = _label(28, Color.WHITE)
 	toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	get_viewport().size_changed.connect(_layout)
+	get_viewport().size_changed.connect(_place_clock)
+	_place_clock()
 	_layout()
 
 
@@ -285,3 +331,9 @@ func _release(finger: int) -> void:
 		if id == "lari":
 			running = false
 		held.erase(finger)
+
+
+func _place_clock() -> void:
+	var view := get_viewport().get_visible_rect().size
+	clock.position = Vector2(view.x - 140, 120)
+	info.position = Vector2(24, view.y - 24)

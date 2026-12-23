@@ -20,6 +20,8 @@ var rig: Node3D
 
 var yaw := 0.0
 var pitch_bus := 0.0
+var motor_count := 0
+var clock: Node
 var pitch := -0.24
 var look_idle := 9.0
 var vehicles: Array = []     # CharacterBody3D dengan meta: kind, speed
@@ -68,13 +70,14 @@ func _ready() -> void:
 	hud.minimap.shops = city.shops
 	hud.minimap.route = Route.POINTS
 	_apply_quality()
+	clock = load("res://scripts/daynight.gd").new()
+	add_child(clock)
+	clock.setup(city)
+	hud.clock.clock = clock
+	hud.info.text = "v%s" % ProjectSettings.get_setting("application/config/version", "?")
 	_new_mission("ojek")
 	hud.toast("Halo Rojali! Ikuti titik kuning di peta.")
 	print("ROJALI: kota siap")
-	if OS.has_feature("diag"):
-		var diag: Node = load("res://scripts/diag.gd").new()
-		diag.game = self
-		add_child(diag)
 
 
 func _apply_quality() -> void:
@@ -191,9 +194,11 @@ func _add_vehicle(kind: String, pos: Vector3, heading: float, color: Color) -> C
 	shape.position.y = box.size.y / 2 + 0.05
 	body.add_child(shape)
 	if kind == "motor":
-		var model: Node3D = load("res://models/motor.glb").instantiate()
-		model.scale = Vector3.ONE * 1.25
-		body.add_child(model)
+		var type: String = ["matic", "bebek", "klasik"][motor_count % 3]
+		var paint: Color = [Color("#d32f2f"), Color("#1a1d24"), Color("#7fc8b8"), Color("#1565c0"), Color("#f2b705"), Color("#eceff1")][motor_count % 6]
+		motor_count += 1
+		body.add_child(city.motor_model(type, paint))
+		body.set_meta("nama", {"matic": "Motor matic", "bebek": "Motor bebek", "klasik": "Skuter klasik"}[type])
 	elif kind == "bus":
 		body.add_child(city.bus_model(color))
 	else:
@@ -217,6 +222,8 @@ func _build_vehicles() -> void:
 	_add_vehicle("mobil", Vector3(-117, 0.05, -100), PI, Color("#6a1b9a"))
 	_add_vehicle("mobil", Vector3(-43, 0.05, 30), 0, Color("#1565c0"))
 	_add_vehicle("bus", Vector3(-3.4, 0.05, 30), PI, Color("#0d47a1"))
+	_add_vehicle("motor", Vector3(5.2, 0.05, 33), PI, Color.BLACK)
+	_add_vehicle("motor", Vector3(5.2, 0.05, 36), PI, Color.BLACK)
 	var paints := [Color("#b71c1c"), Color("#1b5e20"), Color("#4a148c"), Color("#e65100")]
 	for i in city.terminals.size():
 		var t: Dictionary = city.terminals[i]
@@ -587,6 +594,8 @@ func _mount(v: CharacterBody3D) -> void:
 	player.get_child(0).disabled = true
 	player.velocity = Vector3.ZERO
 	arm.add_excluded_object(v.get_rid())
+	if v.has_meta("nama"):
+		hud.toast(v.get_meta("nama"))
 	arm.spring_length = 12.5 if v.get_meta("kind") == "bus" else 6.5
 	player_model.visible = v.get_meta("kind") == "motor"
 	player_model.play("sit")
@@ -814,6 +823,12 @@ func _update_camera(delta: float) -> void:
 	var body: Node3D = riding if riding else player
 	var height := 3.6 if riding and riding.get_meta("kind") == "bus" else 1.75
 	rig.position = rig.position.lerp(body.position + Vector3(0, height, 0), 1.0 - exp(-11 * delta))
+	# Jaring pengaman: kalau posisi kamera rusak atau tertinggal jauh, kembalikan ke pemain.
+	if not rig.position.is_finite() or rig.position.distance_to(body.position) > 60.0:
+		rig.position = body.position + Vector3(0, height, 0)
+		rig.reset_physics_interpolation()
+	hud.info.text = "v%s  kamera %d,%d,%d  fps %d" % [ProjectSettings.get_setting("application/config/version", "?"),
+		int(camera.global_position.x), int(camera.global_position.y), int(camera.global_position.z), Engine.get_frames_per_second()]
 	rig.rotation = Vector3(pitch, lerp_angle(rig.rotation.y, yaw, 1.0 - exp(-18 * delta)), 0)
 	var pace: float = absf(riding.get_meta("speed")) if riding else 0.0
 	camera.fov = lerpf(camera.fov, 62.0 + pace * 0.6, 4 * delta)

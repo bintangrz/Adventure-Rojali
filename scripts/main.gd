@@ -154,13 +154,16 @@ func _add_vehicle(kind: String, pos: Vector3, heading: float, color: Color) -> C
 		var model: Node3D = load("res://models/motor.glb").instantiate()
 		model.scale = Vector3.ONE * 1.25
 		body.add_child(model)
+	elif kind == "bus":
+		var model: Node3D = load("res://models/bus.glb").instantiate()
+		model.scale = Vector3.ONE * 1.05
+		body.add_child(model)
+	elif kind == "truk":
+		var model: Node3D = load("res://models/box_truck.glb").instantiate()
+		model.scale = Vector3.ONE * 1.1
+		body.add_child(model)
 	else:
-		var model_kind := "sedan"
-		if kind == "bus":
-			model_kind = "bus"
-		elif kind == "truk":
-			model_kind = "truk"
-		body.add_child(city.car_model(color, model_kind))
+		body.add_child(city.car_model(color, "sedan"))
 	body.position = pos
 	body.rotation.y = heading
 	body.set_meta("kind", kind)

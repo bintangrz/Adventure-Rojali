@@ -887,19 +887,20 @@ func car_model(color: Color, kind := "sedan") -> Node3D:
 	var paint := mat(color, 0.16, 0.5)
 	var glass := mat(Color("#101c28"), 0.05, 0.8)
 	if kind == "bus":
-		# Badan bus ala BUSSID: panjang, tinggi, banyak jendela.
+		if ResourceLoader.exists("res://models/bus.glb"):
+			var model: Node3D = load("res://models/bus.glb").instantiate()
+			model.scale = Vector3.ONE * 1.05
+			car.add_child(model)
+			return car
+		# fallback prosedural
 		_extrude([Vector2(-5.2, 0.45), Vector2(5.2, 0.45), Vector2(5.3, 1.0), Vector2(4.8, 1.2), Vector2(-5.2, 1.2)], 2.5, paint, car)
 		_extrude([Vector2(-5.1, 1.2), Vector2(4.8, 1.2), Vector2(4.2, 2.7), Vector2(-5.1, 2.7)], 2.4, glass, car)
 		_part(car, _box_mesh(Vector3(2.55, 0.18, 9.8)), paint, Vector3(0, 2.78, -0.1))
-		# pilar jendela
 		for z in [-4.2, -2.8, -1.4, 0.0, 1.4, 2.8]:
 			_part(car, _box_mesh(Vector3(2.45, 1.2, 0.12)), paint, Vector3(0, 1.95, z))
-		# pintu depan
 		_part(car, _box_mesh(Vector3(0.08, 1.6, 1.1)), mat(Color("#cfd8dc"), 0.2, 0.6), Vector3(1.28, 1.25, 3.2))
-		# strip dan tulisan
 		_part(car, _box_mesh(Vector3(2.6, 0.35, 10.4)), mat(Color("#ffd54f"), 0.4), Vector3(0, 1.05, 0))
 		_part(car, _box_mesh(Vector3(2.62, 0.12, 10.5)), mat(Color("#ffffff"), 0.5), Vector3(0, 0.78, 0))
-		# lampu depan besar
 		var head := mat(Color("#fffbe0"))
 		head.emission_enabled = true
 		head.emission = Color("#fff3b0")
@@ -910,7 +911,6 @@ func car_model(color: Color, kind := "sedan") -> Node3D:
 			_part(car, _box_mesh(Vector3(0.55, 0.28, 0.08)), head, Vector3(x, 0.82, 5.25))
 			_part(car, _box_mesh(Vector3(0.55, 0.22, 0.08)), tail, Vector3(x, 1.0, -5.22))
 			_part(car, _box_mesh(Vector3(0.25, 0.18, 0.08)), mat(Color("#ff9800")), Vector3(x, 1.35, 5.2))
-		# spion
 		for x in [-1.45, 1.45]:
 			_part(car, _box_mesh(Vector3(0.35, 0.08, 0.25)), paint, Vector3(x, 1.9, 4.0))
 		for x in [-1.05, 1.05]:
@@ -918,10 +918,14 @@ func car_model(color: Color, kind := "sedan") -> Node3D:
 				_wheel(car, Vector3(x, 0.42, z), 0.46)
 		return car
 	if kind == "truk":
-		# Kepala truk
+		if ResourceLoader.exists("res://models/box_truck.glb"):
+			var model: Node3D = load("res://models/box_truck.glb").instantiate()
+			model.scale = Vector3.ONE * 1.1
+			car.add_child(model)
+			return car
+		# fallback prosedural
 		_extrude([Vector2(2.0, 0.45), Vector2(4.4, 0.45), Vector2(4.5, 1.0), Vector2(4.1, 1.2), Vector2(2.0, 1.2)], 2.2, paint, car)
 		_extrude([Vector2(2.1, 1.2), Vector2(4.1, 1.2), Vector2(3.5, 2.2), Vector2(2.1, 2.2)], 2.1, glass, car)
-		# bak truk
 		_part(car, _box_mesh(Vector3(2.5, 0.2, 6.2)), mat(Color("#7a4a2a"), 0.6), Vector3(0, 0.75, -1.2))
 		for x in [-1.2, 1.2]:
 			_part(car, _box_mesh(Vector3(0.1, 1.2, 6.2)), mat(Color("#8d5a36"), 0.7), Vector3(x, 1.45, -1.2))

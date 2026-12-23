@@ -11,19 +11,19 @@ var info: Label
 func _ready() -> void:
 	print("ROJALI: menu tampil")
 	Settings.restore()
-	set_anchors_preset(PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	var picture := TextureRect.new()
 	picture.texture = load("res://menu_bg.jpg")
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	picture.set_anchors_preset(PRESET_FULL_RECT)
+	picture.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(picture)
 	var shade := ColorRect.new()
 	shade.color = Color(0.02, 0.05, 0.1, 0.55)
-	shade.set_anchors_preset(PRESET_FULL_RECT)
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(shade)
 	var center := CenterContainer.new()
-	center.set_anchors_preset(PRESET_FULL_RECT)
+	center.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(center)
 	list = VBoxContainer.new()
 	list.add_theme_constant_override("separation", 16)

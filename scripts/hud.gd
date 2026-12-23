@@ -31,8 +31,8 @@ class Minimap extends Control:
 		var circle := PackedVector2Array()
 		for i in 32:
 			circle.append(Vector2.from_angle(i * TAU / 32) * (RADIUS - 2))
-		for road in [-80, -40, 0, 40, 80]:
-			for line in [[Vector3(road, 0, -85), Vector3(road, 0, 85)], [Vector3(-85, 0, road), Vector3(85, 0, road)]]:
+		for road in range(-160, 161, 40):
+			for line in [[Vector3(road, 0, -165), Vector3(road, 0, 165)], [Vector3(-165, 0, road), Vector3(165, 0, road)]]:
 				# Potong jalan persis di tepi lingkaran.
 				var ribbon := Geometry2D.offset_polyline(PackedVector2Array([to_map(line[0]), to_map(line[1])]), 7.0)
 				for shape in ribbon:
@@ -97,7 +97,7 @@ func _ready() -> void:
 	add_child(minimap)
 	joystick = Stick.new()
 	add_child(joystick)
-	for data in [["pukul", "PUKUL", 80.0], ["lari", "GAS / LARI", 62.0], ["lompat", "LOMPAT", 58.0], ["naik", "NAIK", 58.0], ["klakson", "KLAKSON", 48.0], ["musik", "MUSIK", 40.0]]:
+	for data in [["pukul", "PUKUL", 80.0], ["lari", "GAS / LARI", 62.0], ["lompat", "LOMPAT", 58.0], ["naik", "NAIK", 58.0], ["klakson", "KLAKSON", 48.0], ["musik", "MUSIK", 40.0], ["menu", "MENU", 40.0]]:
 		var b := Round.new()
 		b.text = data[1]
 		b.radius = data[2]
@@ -131,6 +131,7 @@ func _layout() -> void:
 	buttons.naik.position = view - Vector2(120, 310)
 	buttons.klakson.position = view - Vector2(440, 70)
 	buttons.musik.position = Vector2(view.x - 64, 60)
+	buttons.menu.position = Vector2(view.x - 160, 60)
 	money_label.position = Vector2(245, 24)
 	mission_label.position = Vector2(245, 72)
 	toast_label.position = Vector2(0, 130)

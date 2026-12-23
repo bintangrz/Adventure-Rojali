@@ -4,6 +4,7 @@ extends Node3D
 const HudScript := preload("res://scripts/hud.gd")
 const CityScript := preload("res://scripts/city.gd")
 const HumanScript := preload("res://scripts/human.gd")
+const Settings := preload("res://scripts/settings.gd")
 const SoundScript := preload("res://scripts/sound.gd")
 const WALK := 2.6
 const RUN := 6.4
@@ -52,8 +53,35 @@ func _ready() -> void:
 		yaw -= relative.x * 0.006
 		pitch = clampf(pitch - relative.y * 0.004, -0.9, 0.15)
 		look_idle = 0.0)
+	money = Settings.money
+	_apply_quality()
 	_new_mission("ojek")
 	hud.toast("Halo Rojali! Ikuti titik kuning di peta.")
+	print("ROJALI: kota siap")
+
+
+func _apply_quality() -> void:
+	var quality: int = Settings.quality
+	get_viewport().msaa_3d = Viewport.MSAA_2X if quality == 2 else Viewport.MSAA_DISABLED
+	get_viewport().scaling_3d_scale = 0.7 if quality == 0 else 1.0
+	for light in city.find_children("*", "DirectionalLight3D", true, false):
+		light.shadow_enabled = quality > 0
+	if not Settings.music:
+		sound.toggle_music()
+
+
+func _back_to_menu() -> void:
+	Settings.money = money
+	Settings.store()
+	get_tree().change_scene_to_file("res://menu.tscn")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_back_to_menu()
+	elif what == NOTIFICATION_APPLICATION_PAUSED:
+		Settings.money = money
+		Settings.store()
 
 
 # ---------------------------------------------------------------- pembuatan
@@ -95,7 +123,7 @@ func _build_player() -> void:
 	rig.add_child(arm)
 	camera = Camera3D.new()
 	camera.fov = 62
-	camera.far = 600
+	camera.far = 700
 	arm.add_child(camera)
 	rig.position = player.position + Vector3(0, 1.7, 0)
 
@@ -127,34 +155,48 @@ func _build_vehicles() -> void:
 	_add_vehicle("motor", Vector3(5.2, 0.05, 8), PI, Color.BLACK)
 	_add_vehicle("mobil", Vector3(-3.6, 0.05, 2), PI, Color("#c4121a"))
 	_add_vehicle("motor", Vector3(43, 0.05, -30), 0, Color.BLACK)
+	_add_vehicle("motor", Vector3(-83, 0.05, 90), 0, Color.BLACK)
+	_add_vehicle("mobil", Vector3(123, 0.05, -70), 0, Color("#f9a825"))
+	_add_vehicle("mobil", Vector3(-117, 0.05, -100), PI, Color("#6a1b9a"))
 	_add_vehicle("mobil", Vector3(-43, 0.05, 30), 0, Color("#1565c0"))
-	# Lalu lintas: berjalan lurus di jalurnya lalu berputar ke ujung lagi.
+	# Lalu lintas: berjalan lurus, lalu muncul lagi di sekitar pemain.
 	var colors := [Color("#eceff1"), Color("#1e88e5"), Color("#2e7d32"), Color("#37474f")]
-	for i in 8:
+	for i in 12:
 		var along_z := i % 2 == 0
-		var road: float = [-40.0, 0.0, 40.0, 80.0][int(i / 2.0)] - (40.0 if not along_z else 0.0)
+		var road := float([-40, 0, 40][int(i / 2) % 3])
 		var direction := 1.0 if i % 4 < 2 else -1.0
 		var car: Node3D = city.car_model(colors[i % 4], "angkot" if i % 4 in [1, 2] else "sedan")
 		add_child(car)
-		var offset := rng.randf_range(-70, 70)
+		var offset := rng.randf_range(-100, 100)
 		var lane := 2.6 * direction
 		car.position = Vector3(road - lane, 0, offset) if along_z else Vector3(offset, 0, road + lane)
 		car.rotation.y = (0.0 if direction > 0 else PI) if along_z else direction * PI / 2
-		traffic.append({"node": car, "speed": rng.randf_range(6, 10)})
+		traffic.append({"node": car, "speed": rng.randf_range(6, 10), "along_z": along_z, "lane": -lane if along_z else lane})
+
+
+## Titik keliling trotoar sebuah petak.
+func _loop_around(block_x: float, block_z: float) -> Array:
+	var half := 13.6
+	return [Vector3(block_x - half, 0.16, block_z - half), Vector3(block_x + half, 0.16, block_z - half),
+		Vector3(block_x + half, 0.16, block_z + half), Vector3(block_x - half, 0.16, block_z + half)]
+
+
+func _place_walker(walker: Dictionary, around: Vector3) -> void:
+	var block_x := clampf(floorf(around.x / 40) * 40 + 20 + rng.randi_range(-1, 1) * 40, -140, 140)
+	var block_z := clampf(floorf(around.z / 40) * 40 + 20 + rng.randi_range(-1, 1) * 40, -140, 140)
+	walker.points = _loop_around(block_x, block_z)
+	var start := rng.randi_range(0, 3)
+	walker.next = (start + 1) % 4
+	walker.node.position = walker.points[start]
+	walker.node.reset_physics_interpolation()
 
 
 func _build_people() -> void:
 	var shirts := [Color.WHITE, Color(0.35, 0.6, 1), Color(0.4, 0.9, 0.45), Color(1, 0.65, 0.25), Color(0.8, 0.45, 1)]
-	for i in 10:
+	for i in 12:
 		var model := _person(shirts[i % 5], 2)
-		var block_x := float(rng.randi_range(-2, 1)) * 40.0 + 20.0
-		var block_z := float(rng.randi_range(-2, 1)) * 40.0 + 20.0
-		var half := 13.6
-		var points := [Vector3(block_x - half, 0.16, block_z - half), Vector3(block_x + half, 0.16, block_z - half),
-			Vector3(block_x + half, 0.16, block_z + half), Vector3(block_x - half, 0.16, block_z + half)]
-		var start := rng.randi_range(0, 3)
-		model.position = points[start]
-		var walker := {"node": model, "points": points, "next": (start + 1) % 4, "down": 0.0}
+		var walker := {"node": model, "points": [], "next": 0, "down": 0.0}
+		_place_walker(walker, player.position)
 		model.play("walk")
 		walkers.append(walker)
 
@@ -182,12 +224,16 @@ func _build_marker() -> void:
 
 # ---------------------------------------------------------------- misi
 
-## Titik acak di trotoar tepi jalan.
+## Titik acak di trotoar tepi jalan, tidak terlalu jauh dari pemain.
 func _random_spot() -> Vector3:
-	var road := float(rng.randi_range(-1, 1)) * 40.0
-	var along := rng.randf_range(-65, 65)
+	var here := player.position if player else Vector3.ZERO
 	var side := 6.0 if rng.randf() < 0.5 else -6.0
-	return Vector3(road + side, 0.16, along) if rng.randf() < 0.5 else Vector3(along, 0.16, road + side)
+	if rng.randf() < 0.5:
+		var road := clampf(snappedf(here.x, 40) + rng.randi_range(-2, 2) * 40, -160, 160)
+		var x := clampf(road + side, -154, 154)
+		return Vector3(x, 0.16, clampf(here.z + rng.randf_range(-90, 90), -150, 150))
+	var road_z := clampf(snappedf(here.z, 40) + rng.randi_range(-2, 2) * 40, -160, 160)
+	return Vector3(clampf(here.x + rng.randf_range(-90, 90), -150, 150), 0.16, clampf(road_z + side, -154, 154))
 
 
 func _new_mission(type: String) -> void:
@@ -252,7 +298,9 @@ func _nearest_vehicle() -> CharacterBody3D:
 
 
 func _on_action(id: String) -> void:
-	if id == "klakson":
+	if id == "menu":
+		_back_to_menu()
+	elif id == "klakson":
 		sound.play("horn", -5, 1.25 if riding and riding.get_meta("kind") == "motor" else 1.0)
 	elif id == "musik":
 		hud.toast("Musik " + ("nyala" if sound.toggle_music() else "mati"))
@@ -434,11 +482,18 @@ func _move_world(delta: float) -> void:
 		if ahead > 0 and ahead < 7 and absf(to.dot(car.basis.x)) < 2.2:
 			continue
 		car.position += forward * t.speed * delta
-		if absf(car.position.x) > 85:
-			car.position.x = -signf(car.position.x) * 85
-			car.reset_physics_interpolation()
-		if absf(car.position.z) > 85:
-			car.position.z = -signf(car.position.z) * 85
+		var gap := car.position - me.position
+		var run: float = gap.z if t.along_z else gap.x
+		var side: float = gap.x if t.along_z else gap.z
+		var out: bool = absf(car.position.x) > 165 or absf(car.position.z) > 165
+		if out or absf(run) > 130 or absf(side) > 90:
+			# Pindah ke jalan dekat pemain, di depan atau belakang yang jauh.
+			var way: float = forward.z if t.along_z else forward.x
+			var road := clampf(snappedf(me.position.x if t.along_z else me.position.z, 40) + rng.randi_range(-1, 1) * 40, -160, 160)
+			var start: float = (me.position.z if t.along_z else me.position.x) - way * rng.randf_range(70, 125)
+			if absf(start) > 164:
+				start = -way * 164
+			car.position = Vector3(road + t.lane, 0, start) if t.along_z else Vector3(start, 0, road + t.lane)
 			car.reset_physics_interpolation()
 	for w in walkers:
 		if w.down > 0:
@@ -447,6 +502,8 @@ func _move_world(delta: float) -> void:
 				w.node.play("walk")
 			continue
 		var node: Node3D = w.node
+		if node.position.distance_to(me.position) > 100:
+			_place_walker(w, me.position)
 		var target: Vector3 = w.points[w.next]
 		node.position = node.position.move_toward(target, 1.4 * delta)
 		var d := target - node.position

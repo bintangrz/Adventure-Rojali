@@ -33,7 +33,11 @@ func _ready() -> void:
 	clips["coin"] = _wav(0.4, func(t: float) -> float:
 		return sin(TAU * (988.0 if t < 0.1 else 1319.0) * t) * exp(-t * 7.0) * 0.45)
 	clips["jump"] = _wav(0.14, func(t: float) -> float: return sin(TAU * (260.0 + 900.0 * t) * t) * exp(-t * 16.0) * 0.3)
-	clips["music"] = _gamelan()
+	# Musik dibuat sekali saat pengembangan, supaya game tidak macet saat dibuka.
+	var tune: AudioStreamWAV = load("res://audio/music.wav")
+	tune.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	tune.loop_end = int(tune.get_length() * tune.mix_rate)
+	clips["music"] = tune
 	ambience.stream = clips["ambience"]
 	ambience.volume_db = -10
 	ambience.play()
@@ -52,34 +56,6 @@ func _wav(length: float, wave: Callable) -> AudioStreamWAV:
 	wav.format = AudioStreamWAV.FORMAT_16_BITS
 	wav.mix_rate = RATE
 	wav.data = data
-	return wav
-
-
-## Musik latar bernada slendro, mirip saron dan gong. Karangan sendiri.
-func _gamelan() -> AudioStreamWAV:
-	var notes := [293.66, 336.0, 386.0, 440.0, 506.0, 587.33, 672.0]
-	var melody := [0, 2, 3, 2, 4, 3, 2, 1, 0, 2, 3, 5, 4, 3, 2, 3, 5, 4, 3, 4, 2, 1, 2, 0, 3, 2, 1, 2, 0, 1, 0, 0]
-	var beat := 0.34
-	var total := int(melody.size() * beat * RATE)
-	var mix := PackedFloat32Array()
-	mix.resize(total)
-	var strike := func(start: float, freq: float, gain: float, decay: float) -> void:
-		var first := int(start * RATE)
-		for i in int(RATE * minf(6.0 / decay, 3.0)):
-			var t := float(i) / RATE
-			var v := (sin(TAU * freq * t) + 0.35 * sin(TAU * freq * 2.76 * t) * exp(-t * 9.0)) * exp(-t * decay) * gain
-			mix[(first + i) % total] += v * minf(1.0, t * 300.0)
-	for i in melody.size():
-		strike.call(i * beat, notes[melody[i]], 0.22, 4.0)
-		if i % 2 == 1:
-			strike.call(i * beat + beat * 0.5, notes[melody[i]] * 2.0, 0.07, 7.0)
-		if i % 8 == 0:
-			strike.call(i * beat, 73.4, 0.4, 1.4)
-		elif i % 4 == 0:
-			strike.call(i * beat, 146.8, 0.2, 2.5)
-	var wav := _wav(float(total) / RATE, func(t: float) -> float: return mix[mini(int(t * RATE), total - 1)])
-	wav.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	wav.loop_end = total
 	return wav
 
 

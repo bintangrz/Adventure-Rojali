@@ -2,12 +2,21 @@ extends Node3D
 ## Kota Indonesia: kampung, ruko, pasar, masjid, SPBU, sawah, sungai, Monas, dan taman.
 ## Semua benda diam digabung per material dan per petak supaya ringan di HP.
 
-const BLOCKS := {
-	Vector2i(-2, -2): "gedung", Vector2i(-1, -2): "ruko", Vector2i(0, -2): "masjid", Vector2i(1, -2): "sawah",
-	Vector2i(-2, -1): "ruko", Vector2i(-1, -1): "monas", Vector2i(0, -1): "taman", Vector2i(1, -1): "sawah",
-	Vector2i(-2, 0): "kampung", Vector2i(-1, 0): "pasar", Vector2i(0, 0): "ruko", Vector2i(1, 0): "gedung",
-	Vector2i(-2, 1): "kampung", Vector2i(-1, 1): "kampung", Vector2i(0, 1): "spbu", Vector2i(1, 1): "kampung",
-}
+## Peta 8x8 petak, baris paling atas = utara.
+## g gedung, r ruko, m masjid, s sawah, M monas, t taman, k kampung, p pasar, b SPBU, c candi, h hutan, l lapangan
+const LAYOUT := [
+	"hhsskmkh",
+	"hsskkrkc",
+	"ssrmstsl",
+	"kkrMtssg",
+	"kkkprggk",
+	"prkkbkgg",
+	"skrlrpkk",
+	"sshkkmsh",
+]
+const KINDS := {"g": "gedung", "r": "ruko", "m": "masjid", "s": "sawah", "M": "monas", "t": "taman",
+	"k": "kampung", "p": "pasar", "b": "spbu", "c": "candi", "h": "hutan", "l": "lapangan"}
+const HALF := 160
 const CURB := 0.16
 const SKY_SHADER := """
 shader_type sky;
@@ -37,11 +46,23 @@ func _ready() -> void:
 	rng.seed = 2026
 	_sky()
 	_ground()
-	for key in BLOCKS:
-		_block(Vector3(key.x * 40 + 20, 0, key.y * 40 + 20), BLOCKS[key])
+	for center in centers():
+		_block(center, kind_at(center))
 	_street_life()
 	_edges()
 	_bake()
+
+
+static func centers() -> Array:
+	var result: Array = []
+	for row in 8:
+		for column in 8:
+			result.append(Vector3(column * 40 - HALF + 20, 0, row * 40 - HALF + 20))
+	return result
+
+
+static func kind_at(center: Vector3) -> String:
+	return KINDS[LAYOUT[int((center.z + HALF) / 40)][int((center.x + HALF) / 40)]]
 
 
 # ---------------------------------------------------------------- material dan bentuk
@@ -62,7 +83,7 @@ func tex(id: String, tint := Color.WHITE, scale := 0.4, roughness := 0.85) -> St
 	var key := "%s %s %.2f" % [id, tint.to_html(), scale]
 	if not cache.has(key):
 		var m := StandardMaterial3D.new()
-		var ext := "jpg" if ResourceLoader.exists("res://textures/%s_albedo.jpg" % id) else "ktx2"
+		var ext := "jpg"
 		m.albedo_texture = load("res://textures/%s_albedo.%s" % [id, ext])
 		m.normal_enabled = true
 		m.normal_texture = load("res://textures/%s_normal.%s" % [id, ext])
@@ -89,6 +110,8 @@ func _bake() -> void:
 		var node := MeshInstance3D.new()
 		node.mesh = st.commit()
 		node.material_override = key[0]
+		if key[1].x >= -2 and key[1].x < 2 and key[1].y >= -2 and key[1].y < 2:
+			node.visibility_range_end = 260.0
 		add_child(node)
 	batches.clear()
 
@@ -198,21 +221,21 @@ func _sky() -> void:
 
 
 func _ground() -> void:
-	box(Vector3(176, 1, 176), tex("asphalt", Color(0.8, 0.8, 0.82), 0.22, 0.7), Vector3(0, -0.5, 0))
-	box(Vector3(520, 1, 520), tex("grass", Color(0.8, 0.9, 0.7), 0.12, 1.0), Vector3(0, -0.6, 0))
-	collider(Vector3(400, 1, 400), Vector3(0, -0.5, 0))
+	box(Vector3(336, 1, 336), tex("asphalt", Color(0.8, 0.8, 0.82), 0.22, 0.7), Vector3(0, -0.5, 0))
+	box(Vector3(1000, 1, 1000), tex("grass", Color(0.8, 0.9, 0.7), 0.12, 1.0), Vector3(0, -0.6, 0))
+	collider(Vector3(700, 1, 700), Vector3(0, -0.5, 0))
 	var white := mat(Color(0.82, 0.82, 0.78))
 	var yellow := mat(Color(0.9, 0.7, 0.1))
-	for road in [-80, -40, 0, 40, 80]:
-		for i in range(-19, 20):
+	for road in range(-HALF, HALF + 1, 40):
+		for i in range(-36, 37):
 			var at := i * 4.4
 			if absf(fposmod(at + 20, 40) - 20) < 7:
 				continue
 			box(Vector3(0.16, 0.02, 2.4), yellow, Vector3(road, 0.005, at))
 			box(Vector3(2.4, 0.02, 0.16), yellow, Vector3(at, 0.005, road))
 	# Zebra cross di tiap persimpangan.
-	for x in [-40, 0, 40]:
-		for z in [-40, 0, 40]:
+	for x in range(-HALF + 40, HALF, 40):
+		for z in range(-HALF + 40, HALF, 40):
 			for side in [-6.4, 6.4]:
 				for i in range(-4, 5):
 					box(Vector3(0.55, 0.02, 1.8), white, Vector3(x + i * 1.1, 0.008, z + side))
@@ -221,7 +244,7 @@ func _ground() -> void:
 
 func _block(center: Vector3, kind: String) -> void:
 	var floor_material: Material = tex("paving", Color(0.85, 0.72, 0.64), 0.5)
-	if kind in ["taman", "sawah"]:
+	if kind in ["taman", "sawah", "hutan", "lapangan", "candi"]:
 		floor_material = tex("grass", Color(0.85, 1.0, 0.7), 0.25, 1.0)
 	elif kind == "kampung":
 		floor_material = tex("concrete", Color(0.85, 0.82, 0.76), 0.35)
@@ -242,6 +265,9 @@ func _block(center: Vector3, kind: String) -> void:
 		"sawah": _paddy(center)
 		"monas": _monas(center)
 		"taman": _park(center)
+		"candi": _temple(center)
+		"hutan": _forest(center)
+		"lapangan": _field(center)
 
 
 # ---------------------------------------------------------------- kawasan
@@ -414,9 +440,9 @@ func _paddy(c: Vector3) -> void:
 	for px in [-7.2, 7.2]:
 		for pz in [-7.2, 7.2]:
 			box(Vector3(12.6, 0.04, 12.6), water, c + Vector3(px, CURB + 0.02, pz))
-			for i in 11:
-				for j in 11:
-					var at := c + Vector3(px - 5.5 + i * 1.1, CURB + 0.25, pz - 5.5 + j * 1.1)
+			for i in 8:
+				for j in 8:
+					var at := c + Vector3(px - 5.25 + i * 1.5, CURB + 0.25, pz - 5.25 + j * 1.5)
 					cyl(0.22, 0.04, 0.45, rice if (i + j) % 3 else rice_dark, at + Vector3(rng.randf_range(-0.15, 0.15), 0, rng.randf_range(-0.15, 0.15)), Vector3.ZERO, 5)
 	# Saung di tengah sawah.
 	for dx in [-1.2, 1.2]:
@@ -457,6 +483,48 @@ func _park(c: Vector3) -> void:
 	cyl(0.08, 0.08, 9, mat(Color("#cfd3d8"), 0.3, 0.8), c + Vector3(5, 4.5, -5))
 	box(Vector3(2.4, 0.8, 0.05), mat(Color("#d50f1f")), c + Vector3(6.25, 8.5, -5))
 	box(Vector3(2.4, 0.8, 0.05), mat(Color("#f7f7f7")), c + Vector3(6.25, 7.7, -5))
+
+
+func _temple(c: Vector3) -> void:
+	var stone := tex("stone", Color(0.45, 0.43, 0.4), 0.45, 1.0)
+	for tier in 5:
+		var half := 11.0 - tier * 1.9
+		var y := CURB + tier * 1.4
+		solid(Vector3(half * 2, 1.4, half * 2), stone, c + Vector3(0, y + 0.7, 0))
+		var x := -half + 1.0
+		while x <= half - 0.9:
+			for side in [-half + 0.8, half - 0.8]:
+				ball(0.6, stone, c + Vector3(x, y + 1.75, side), 1.1)
+				cyl(0.02, 0.12, 0.6, stone, c + Vector3(x, y + 2.6, side))
+			x += 2.6
+	ball(2.0, stone, c + Vector3(0, CURB + 8.2, 0), 1.1)
+	cyl(0.05, 0.45, 2.4, stone, c + Vector3(0, CURB + 11.0, 0))
+	sign_board("CANDI", c + Vector3(0, 1.0, 11.1), 0, 3.0, Color("#5d4037"))
+
+
+func _forest(c: Vector3) -> void:
+	for i in 4:
+		for j in 4:
+			var at := c + Vector3(-10.5 + i * 7 + rng.randf_range(-2, 2), 0, -10.5 + j * 7 + rng.randf_range(-2, 2))
+			if (i + j) % 3 == 0:
+				_palm(at)
+			elif (i + j) % 3 == 1:
+				_banana(at)
+			else:
+				_tree(at)
+
+
+func _field(c: Vector3) -> void:
+	var white := mat(Color("#f4f4f0"))
+	for z in [-9.0, 0.0, 9.0]:
+		box(Vector3(24, 0.03, 0.15), white, c + Vector3(0, CURB + 0.02, z))
+	for x in [-12.0, 12.0]:
+		box(Vector3(0.15, 0.03, 18), white, c + Vector3(x, CURB + 0.02, 0))
+		for z in [-2.5, 2.5]:
+			box(Vector3(0.14, 2.4, 0.14), white, c + Vector3(x, CURB + 1.2, z))
+			collider(Vector3(0.2, 2.4, 0.2), c + Vector3(x, CURB + 1.2, z))
+		box(Vector3(0.14, 0.14, 5.1), white, c + Vector3(x, CURB + 2.4, 0))
+	sign_board("LAPANGAN MERDEKA", c + Vector3(0, 3.2, -13.0), 0, 8.0, Color("#b71c1c"))
 
 
 # ---------------------------------------------------------------- tanaman dan suasana jalan
@@ -537,9 +605,8 @@ func _billboard(pos: Vector3, turn: float, title: String, color: Color) -> void:
 
 
 func _street_life() -> void:
-	for key in BLOCKS:
-		var c := Vector3(key.x * 40 + 20, 0, key.y * 40 + 20)
-		var kind: String = BLOCKS[key]
+	for c in centers():
+		var kind := kind_at(c)
 		for i in [-9.0, 9.0]:
 			if kind not in ["masjid", "monas"]:
 				_palm(c + Vector3(i, 0, 14.0))
@@ -559,20 +626,21 @@ func _street_life() -> void:
 
 ## Latar di luar area main: rumah, pepohonan, sungai, gunung, dan pagar tak terlihat.
 func _edges() -> void:
-	for i in range(-6, 7):
+	for i in range(-12, 13):
 		for side in [-1.0, 1.0]:
-			_house(Vector3(i * 14.0, 0, side * 93.0), 0.0 if side < 0 else PI)
-			_house(Vector3(side * 93.0, 0, i * 14.0), PI / 2 if side < 0 else -PI / 2)
-			_tree(Vector3(i * 14.0 + 7, 0, side * 101.0))
-			_tree(Vector3(side * 101.0, 0, i * 14.0 + 7))
-	box(Vector3(520, 0.05, 14), mat(Color("#4f7f86"), 0.03, 0.6), Vector3(0, -0.07, -116))
+			_house(Vector3(i * 14.0, 0, side * (HALF + 13.0)), 0.0 if side < 0 else PI)
+			_house(Vector3(side * (HALF + 13.0), 0, i * 14.0), PI / 2 if side < 0 else -PI / 2)
+			if i % 2 == 0:
+				_tree(Vector3(i * 14.0 + 7, 0, side * (HALF + 21.0)))
+				_tree(Vector3(side * (HALF + 21.0), 0, i * 14.0 + 7))
+	box(Vector3(1000, 0.05, 14), mat(Color("#4f7f86"), 0.03, 0.6), Vector3(0, -0.07, -HALF - 36))
 	var rock := mat(Color("#5d8578"), 1.0)
 	rock.disable_fog = true
 	for m in [[-190, -230, 90, 75], [30, -270, 130, 110], [220, -200, 80, 60], [250, 120, 90, 50], [-250, 90, 100, 65]]:
-		cyl(m[2] * 0.08, m[2], m[3], rock, Vector3(m[0], m[3] / 2.0 - 1, m[1]), Vector3.ZERO, 24)
+		cyl(m[2] * 0.08, m[2], m[3], rock, Vector3(m[0] * 1.6, m[3] / 2.0 - 1, m[1] * 1.6), Vector3.ZERO, 24)
 	for side in [-1, 1]:
-		collider(Vector3(176, 8, 1), Vector3(0, 4, side * 87))
-		collider(Vector3(1, 8, 176), Vector3(side * 87, 4, 0))
+		collider(Vector3(336, 8, 1), Vector3(0, 4, side * (HALF + 7)))
+		collider(Vector3(1, 8, 336), Vector3(side * (HALF + 7), 4, 0))
 
 
 # ---------------------------------------------------------------- kendaraan (dibuat per unit)

@@ -78,10 +78,11 @@ func _apply_quality() -> void:
 	get_viewport().msaa_3d = Viewport.MSAA_2X if quality == 2 else Viewport.MSAA_DISABLED
 	get_viewport().scaling_3d_scale = 0.7 if quality == 0 else 1.0
 	for light in city.find_children("*", "DirectionalLight3D", true, false):
-		light.shadow_enabled = quality > 0
+		# Bayangan menambah banyak data shader; sebagian HP jadi gagal menggambar dunia.
+		light.shadow_enabled = false
 	# Efek cahaya berpendar hanya di kualitas tertinggi.
 	for world: WorldEnvironment in city.find_children("*", "WorldEnvironment", true, false):
-		world.environment.glow_enabled = quality == 2
+		world.environment.glow_enabled = false
 	if not Settings.music:
 		sound.toggle_music()
 

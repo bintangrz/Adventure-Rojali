@@ -224,7 +224,7 @@ func _sky() -> void:
 	sun.rotation_degrees = Vector3(-30, -38, 0)
 	sun.light_color = Color("#ffd9a0")
 	sun.light_energy = 1.25
-	sun.shadow_enabled = true
+	sun.shadow_enabled = false
 	sun.directional_shadow_max_distance = 85
 	add_child(sun)
 

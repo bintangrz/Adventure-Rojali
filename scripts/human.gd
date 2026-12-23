@@ -3,6 +3,20 @@ extends Node3D
 
 const CLIPS := {"idle": "unarmed_idle", "walk": "unarmed_walk", "run": "unarmed_run", "jump": "fall", "down": "death"}
 static var library: AnimationLibrary
+static var uniforms := {}   # [lod, warna atas, warna bawah] -> Mesh
+
+## Jenis warga: sex, seragam [atas, bawah], penutup kepala, dan tinggi badan.
+const ROLES := {
+	"pria": {},
+	"wanita": {"female": true, "hair": true},
+	"ibu": {"female": true, "hijab": "#c2587a"},
+	"anak_sd": {"size": 0.68, "uniform": ["#f4f4f0", "#b71c1c"]},
+	"siswi_sd": {"size": 0.68, "female": true, "hair": true, "uniform": ["#f4f4f0", "#b71c1c"]},
+	"siswa_smp": {"size": 0.85, "uniform": ["#f4f4f0", "#1a2f6b"]},
+	"siswi_sma": {"size": 0.92, "female": true, "hijab": "#f4f4f0", "uniform": ["#f4f4f0", "#7d8288"]},
+	"pns": {"uniform": ["#8f7a45", "#7a683a"], "peci": true},
+	"bu_pns": {"female": true, "hijab": "#8f7a45", "uniform": ["#8f7a45", "#7a683a"]},
+}
 
 var anim: AnimationPlayer
 var skeleton: Skeleton3D
@@ -124,3 +138,106 @@ func add_peci() -> void:
 	peci.material_override = material
 	peci.position = Vector3(0, 0.185, 0.005)
 	head.add_child(peci)
+
+
+## Dandani model dasar menjadi salah satu jenis warga. Panggil setelah setup().
+func dress(role: String, lod: int, sitting := false) -> void:
+	var info: Dictionary = ROLES[role]
+	var female: bool = info.get("female", false)
+	var size: float = info.get("size", 1.0)
+	scale = Vector3(size * (0.93 if female else 1.0), size * (0.96 if female else 1.0), size * (0.93 if female else 1.0))
+	if info.has("uniform"):
+		_wear(Color(info.uniform[0]), Color(info.uniform[1]), lod)
+	if size < 0.8:
+		# Anak-anak: kepala relatif lebih besar.
+		skeleton.set_bone_pose_scale(skeleton.find_bone("mixamorig_Head"), Vector3.ONE * 1.22)
+	if info.has("hijab"):
+		var cloth := Color(info.hijab)
+		var head := _attach("mixamorig_Head")
+		_ball(head, 0.138, Vector3(0, 0.135, -0.03), Vector3(1.0, 1.08, 1.0), cloth)
+		_tube(head, 0.085, 0.19, 0.22, Vector3(0, -0.07, -0.025), cloth)
+	elif info.get("hair", false):
+		var hair := Color("#241610")
+		var head := _attach("mixamorig_Head")
+		_ball(head, 0.122, Vector3(0, 0.14, -0.035), Vector3(1.05, 1.0, 1.0), hair)
+		_tube(head, 0.075, 0.12, 0.26, Vector3(0, -0.01, -0.085), hair)
+	if female and not sitting:
+		# Rok.
+		var color := Color(info.uniform[1]) if info.has("uniform") else Color("#4a3560")
+		_tube(_attach("mixamorig_Hips"), 0.175, 0.31, 0.62, Vector3(0, -0.25, 0.01), color)
+	if info.get("peci", false):
+		add_peci()
+
+
+## Seragam: warna atasan dan bawahan dicat lewat warna titik model.
+func _wear(top: Color, bottom: Color, lod: int) -> void:
+	for mesh: MeshInstance3D in find_children("player_LOD*", "MeshInstance3D", true, false):
+		var key := [lod, top, bottom]
+		if not uniforms.has(key):
+			var source: ArrayMesh = mesh.mesh
+			var copy := ArrayMesh.new()
+			var waist := source.get_aabb().position.y + source.get_aabb().size.y * 0.56
+			for i in source.get_surface_count():
+				var arrays := source.surface_get_arrays(i)
+				var material: StandardMaterial3D = source.surface_get_material(i)
+				if material.resource_name == "outfit":
+					var colors := PackedColorArray()
+					for v: Vector3 in arrays[Mesh.ARRAY_VERTEX]:
+						colors.append(top if v.y > waist else bottom)
+					arrays[Mesh.ARRAY_COLOR] = colors
+					material = material.duplicate()
+					material.albedo_texture = null
+					material.albedo_color = Color.WHITE
+					material.vertex_color_use_as_albedo = true
+					material.vertex_color_is_srgb = true
+				copy.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {},
+					source.surface_get_format(i) & Mesh.ARRAY_FLAG_USE_8_BONE_WEIGHTS)
+				copy.surface_set_material(i, material)
+			uniforms[key] = copy
+		for i in mesh.get_surface_override_material_count():
+			mesh.set_surface_override_material(i, null)
+		mesh.mesh = uniforms[key]
+
+
+func _attach(bone: String) -> BoneAttachment3D:
+	var node := BoneAttachment3D.new()
+	node.bone_name = bone
+	skeleton.add_child(node)
+	return node
+
+
+func _ball(parent: Node3D, radius: float, pos: Vector3, stretch: Vector3, color: Color) -> void:
+	var mesh := SphereMesh.new()
+	mesh.radius = radius
+	mesh.height = radius * 2
+	mesh.radial_segments = 12
+	mesh.rings = 6
+	_piece(parent, mesh, pos, color).scale = stretch
+
+
+func _tube(parent: Node3D, top: float, bottom: float, height: float, pos: Vector3, color: Color) -> void:
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = top
+	mesh.bottom_radius = bottom
+	mesh.height = height
+	mesh.radial_segments = 12
+	mesh.rings = 1
+	mesh.cap_top = false
+	mesh.cap_bottom = false
+	_piece(parent, mesh, pos, color)
+
+
+func _piece(parent: Node3D, mesh: Mesh, pos: Vector3, color: Color) -> MeshInstance3D:
+	var key := [color]
+	if not uniforms.has(key):
+		var material := StandardMaterial3D.new()
+		material.albedo_color = color
+		material.roughness = 0.9
+		material.cull_mode = BaseMaterial3D.CULL_DISABLED
+		uniforms[key] = material
+	var node := MeshInstance3D.new()
+	node.mesh = mesh
+	node.material_override = uniforms[key]
+	node.position = pos
+	parent.add_child(node)
+	return node

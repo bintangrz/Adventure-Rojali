@@ -57,6 +57,20 @@ func run() -> void:
 	await frames(3)
 	game._on_action("pukul")
 	check("copet tertangkap", game.money == start_money + 75000 and game.mission.type == "ojek")
+	# Tidak tembus: berjalan ke arah mobil parkir harus terhalang.
+	var parked = game.vehicles[1]
+	game.player.position = parked.position + Vector3(3.5, 0.2, 0)
+	for i in 90:
+		game.yaw = 0.0
+		game.look_idle = 0.0
+		game.hud.stick = Vector2(-1, 0)
+		await physics_frame
+	game.hud.stick = Vector2.ZERO
+	check("orang tidak tembus mobil", game.player.position.x > parked.position.x + 1.2)
+	var car = game.traffic[0].node
+	game.player.position = car.position + car.basis.x * 3.0 + Vector3(0, 0.2, 0)
+	check("mobil lalu lintas padat", car.find_children("*", "StaticBody3D", true, false).size() == 1)
+	check("warga punya badan padat", game.walkers[0].node.find_children("*", "StaticBody3D", true, false).size() == 1)
 	# Tombol menyesuaikan situasi.
 	await frames(3)
 	check("klakson tersembunyi saat jalan kaki", not game.hud.buttons.klakson.visible)
@@ -82,10 +96,14 @@ func run() -> void:
 		check("makan di " + shop.name, game.money == 100000 - shop.menu[0][1] and game.fullness > 20 and game.eating <= 0)
 	# Keluar kota dengan bus lewat gerbang timur.
 	var bus = game.vehicles.filter(func(v): return v.get_meta("kind") == "bus")[0]
-	bus.position = Vector3(130, 0.05, 2)
+	bus.position = Vector3(130, 0.05, -3.2)  # lajur kiri
 	bus.rotation.y = PI / 2
 	game.player.position = bus.position + Vector3(0, 0.2, 2.2)
 	game.player.reset_physics_interpolation()
+	# Lalu lintas acak bisa melintas di jalur uji; yang diuji di sini gerbangnya.
+	for t in game.traffic:
+		for body in t.node.find_children("*", "StaticBody3D", true, false):
+			body.collision_layer = 0
 	await frames(5)
 	game._on_action("naik")
 	check("naik bus", game.riding == bus)

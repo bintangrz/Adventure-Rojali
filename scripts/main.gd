@@ -121,8 +121,37 @@ func _person(tint: Color, lod: int) -> Node3D:
 	return person
 
 
+const SOLID := 2  # lapisan benda bergerak: ditabrak, tapi tidak menghalangi kamera
+
+
+## Badan padat untuk orang atau kendaraan yang digerakkan lewat kode.
+func _add_body(node: Node3D, size: Vector3) -> void:
+	var body := StaticBody3D.new()
+	body.collision_layer = SOLID
+	body.collision_mask = 0
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	shape.position.y = size.y / 2
+	body.add_child(shape)
+	node.add_child(body)
+
+
+func _person_body(node: Node3D) -> void:
+	_add_body(node, Vector3(0.45, 1.6, 0.45))
+
+
+## Apakah ada sesuatu di lajur depan sebuah kendaraan.
+func _ahead(car: Node3D, other: Vector3, reach: float, half: float) -> bool:
+	var to := other - car.position
+	var ahead := to.dot(car.basis.z)
+	return ahead > 0.0 and ahead < reach and absf(to.dot(car.basis.x)) < half
+
+
 func _build_player() -> void:
 	player = _capsule_body(0.35, 1.8)
+	player.collision_mask = 1 | SOLID
 	player.position = Vector3(3, 0.1, 14)
 	add_child(player)
 	player_model = _person(Color(1.0, 0.25, 0.22), 0)
@@ -135,6 +164,7 @@ func _build_player() -> void:
 	arm = SpringArm3D.new()
 	arm.spring_length = 4.2
 	arm.margin = 0.3
+	arm.collision_mask = 1
 	arm.add_excluded_object(player.get_rid())
 	rig.add_child(arm)
 	camera = Camera3D.new()
@@ -146,6 +176,7 @@ func _build_player() -> void:
 
 func _add_vehicle(kind: String, pos: Vector3, heading: float, color: Color) -> CharacterBody3D:
 	var body := CharacterBody3D.new()
+	body.collision_mask = 1 | SOLID
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(0.9, 1.0, 2.1) if kind == "motor" else Vector3(2.0, 1.1, 4.4)
@@ -193,11 +224,12 @@ func _build_vehicles() -> void:
 		var direction := 1.0 if i % 4 < 2 else -1.0
 		var car: Node3D = city.car_model(colors[i % 4], "angkot" if i % 4 in [1, 2] else "sedan")
 		add_child(car)
+		_add_body(car, Vector3(2.0, 1.4, 4.4))
 		var offset := rng.randf_range(-100, 100)
 		var lane := 2.6 * direction
 		car.position = Vector3(road - lane, 0, offset) if along_z else Vector3(offset, 0, road + lane)
 		car.rotation.y = (0.0 if direction > 0 else PI) if along_z else direction * PI / 2
-		traffic.append({"node": car, "speed": rng.randf_range(6, 10), "along_z": along_z, "lane": -lane if along_z else lane})
+		traffic.append({"node": car, "wait": 0.0, "speed": rng.randf_range(6, 10), "along_z": along_z, "lane": -lane if along_z else lane})
 
 
 ## Titik keliling trotoar sebuah petak.
@@ -217,11 +249,22 @@ func _place_walker(walker: Dictionary, around: Vector3) -> void:
 	walker.node.reset_physics_interpolation()
 
 
+const ROLE_MIX := ["pria", "wanita", "anak_sd", "ibu", "pns", "siswi_sd", "siswi_sma", "bu_pns", "siswa_smp"]
+
+
+func _resident(i: int, shirt: Color, sitting := false) -> Node3D:
+	var role: String = ROLE_MIX[i % ROLE_MIX.size()]
+	var model := _person(shirt, 3)
+	model.dress(role, 3, sitting)
+	_no_shadow(model)
+	_person_body(model)
+	return model
+
+
 func _build_people() -> void:
 	var shirts := [Color.WHITE, Color(0.35, 0.6, 1), Color(0.4, 0.9, 0.45), Color(1, 0.65, 0.25), Color(0.8, 0.45, 1)]
-	for i in (16 if Settings.quality == 0 else 32):
-		var model := _person(shirts[i % 5], 3)
-		_no_shadow(model)
+	for i in (18 if Settings.quality == 0 else 32):
+		var model := _resident(i, shirts[i % 5])
 		var walker := {"node": model, "points": [], "next": 0, "down": 0.0}
 		_place_walker(walker, player.position)
 		model.play("walk")
@@ -238,8 +281,7 @@ func _build_crowd() -> void:
 	var shirts := [Color.WHITE, Color(0.35, 0.6, 1), Color(0.4, 0.9, 0.45), Color(1, 0.65, 0.25), Color(0.8, 0.45, 1), Color(1, 0.4, 0.5)]
 	for i in city.crowd.size():
 		var spot: Dictionary = city.crowd[i]
-		var model := _person(shirts[i % 6], 3)
-		_no_shadow(model)
+		var model := _resident(i + 1, shirts[i % 6], spot.pose == "sit")
 		model.position = spot.pos
 		model.rotation.y = spot.face
 		model.play(spot.pose)
@@ -259,6 +301,7 @@ func _build_highway() -> void:
 	for i in 14:
 		var vehicle: Node3D = city.bus_model(colors[i % 4]) if i % 4 == 0 else city.car_model(colors[i % 4], "angkot" if i % 5 == 0 else "sedan")
 		add_child(vehicle)
+		_add_body(vehicle, Vector3(2.6, 2.8, 10.0) if i % 4 == 0 else Vector3(2.0, 1.4, 4.4))
 		highway.append({"node": vehicle, "s": i * Route.length() / 14.0, "way": 1.0 if i % 2 == 0 else -1.0, "speed": rng.randf_range(11, 17)})
 
 
@@ -274,7 +317,13 @@ func _move_highway(delta: float) -> void:
 		var to := me - car.position
 		var ahead := to.dot(forward)
 		if not (ahead > 0 and ahead < 14 and absf(to.dot(forward.cross(Vector3.UP))) < 2.4):
-			t.s += t.speed * t.way * delta
+			var pace: float = t.speed
+			# Jaga jarak dengan kendaraan di depan pada lajur yang sama.
+			for other in highway:
+				var gap: float = (other.s - t.s) * t.way
+				if other.way == t.way and gap > 0.0 and gap < 18.0:
+					pace = 0.0 if gap < 13.0 else minf(pace, other.speed)
+			t.s += pace * t.way * delta
 		var jump: bool = t.s < 5 or t.s > total - 5
 		if jump:
 			t.s = fposmod(t.s, total - 12) + 6
@@ -682,14 +731,35 @@ func _move_world(delta: float) -> void:
 	if riding == null:
 		player_model.position = Vector3.ZERO
 	var me: Node3D = riding if riding else player
-	for t in traffic:
+	for n in traffic.size():
+		var t: Dictionary = traffic[n]
 		var car: Node3D = t.node
 		var forward := car.basis.z
-		# Berhenti kalau pemain ada di depan.
-		var to := me.position - car.position
-		var ahead := to.dot(forward)
-		if ahead > 0 and ahead < 7 and absf(to.dot(car.basis.x)) < 2.2:
+		# Berhenti kalau pemain, orang, atau kendaraan lain ada di depan.
+		if _ahead(car, me.position, 11.0 if riding and riding.get_meta("kind") == "bus" else 7.0, 2.2):
 			continue
+		var blocked := false
+		for v in vehicles:
+			if v != riding and _ahead(car, v.position, 4.0 + v.get_meta("length") / 2, 2.0):
+				blocked = true
+		for k in traffic.size():
+			var other: Node3D = traffic[k].node
+			# Kalau saling menghalangi di persimpangan, nomor kecil jalan duluan.
+			if k != n and _ahead(car, other.position, 6.5, 2.1) and not (n < k and _ahead(other, car.position, 6.5, 2.1)):
+				blocked = true
+		for w in walkers:
+			if _ahead(car, w.node.position, 4.5, 1.4):
+				blocked = true
+		if blocked:
+			t.wait += delta
+			# Macet terlalu lama di tempat jauh: pindahkan supaya tidak menumpuk.
+			if t.wait > 5.0 and car.position.distance_to(me.position) > 45:
+				t.wait = 0.0
+				car.position.x = 999.0
+			else:
+				continue
+		else:
+			t.wait = 0.0
 		car.position += forward * t.speed * delta
 		var gap := car.position - me.position
 		var run: float = gap.z if t.along_z else gap.x
@@ -702,7 +772,11 @@ func _move_world(delta: float) -> void:
 			var start: float = (me.position.z if t.along_z else me.position.x) - way * rng.randf_range(70, 125)
 			if absf(start) > 164:
 				start = -way * 164
-			car.position = Vector3(road + t.lane, 0, start) if t.along_z else Vector3(start, 0, road + t.lane)
+			var spot := Vector3(road + t.lane, 0, start) if t.along_z else Vector3(start, 0, road + t.lane)
+			# Jangan muncul menimpa kendaraan lain.
+			if traffic.any(func(o): return o != t and o.node.position.distance_to(spot) < 9.0):
+				continue
+			car.position = spot
 			car.reset_physics_interpolation()
 	for person in people_still:
 		_save_power(person, me.position)
@@ -717,6 +791,12 @@ func _move_world(delta: float) -> void:
 		if node.position.distance_to(me.position) > 100:
 			_place_walker(w, me.position)
 		var target: Vector3 = w.points[w.next]
+		# Tidak menembus pemain: berhenti dulu kalau pemain menghalangi.
+		var gap := me.position - node.position
+		if gap.length() < 1.2 and gap.dot(target - node.position) > 0.0:
+			node.play("idle")
+			continue
+		node.play("walk")
 		node.position = node.position.move_toward(target, 1.4 * delta)
 		var d := target - node.position
 		if d.length() < 0.05:

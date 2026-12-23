@@ -90,7 +90,7 @@ func run() -> void:
 	game._on_action("naik")
 	check("naik bus", game.riding == bus)
 	game.hud.stick = Vector2(0, -1)
-	await frames(500)
+	await frames(620)
 	game.hud.stick = Vector2.ZERO
 	check("bus bisa keluar kota (x=%d)" % bus.position.x, bus.position.x > 250)
 	check("ada 4 terminal", game.city.terminals.size() == 4)

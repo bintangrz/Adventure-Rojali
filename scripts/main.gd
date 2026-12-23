@@ -19,6 +19,7 @@ var arm: SpringArm3D
 var rig: Node3D
 
 var yaw := 0.0
+var pitch_bus := 0.0
 var pitch := -0.24
 var look_idle := 9.0
 var vehicles: Array = []     # CharacterBody3D dengan meta: kind, speed
@@ -78,6 +79,9 @@ func _apply_quality() -> void:
 	get_viewport().scaling_3d_scale = 0.7 if quality == 0 else 1.0
 	for light in city.find_children("*", "DirectionalLight3D", true, false):
 		light.shadow_enabled = quality > 0
+	# Efek cahaya berpendar hanya di kualitas tertinggi.
+	for world: WorldEnvironment in city.find_children("*", "WorldEnvironment", true, false):
+		world.environment.glow_enabled = quality == 2
 	if not Settings.music:
 		sound.toggle_music()
 
@@ -529,7 +533,7 @@ func _mount(v: CharacterBody3D) -> void:
 	player.get_child(0).disabled = true
 	player.velocity = Vector3.ZERO
 	arm.add_excluded_object(v.get_rid())
-	arm.spring_length = 11.0 if v.get_meta("kind") == "bus" else 6.5
+	arm.spring_length = 12.5 if v.get_meta("kind") == "bus" else 6.5
 	player_model.visible = v.get_meta("kind") == "motor"
 	player_model.play("sit")
 	yaw = v.rotation.y + PI
@@ -639,10 +643,16 @@ func _drive(stick: Vector2, delta: float) -> void:
 	if not hud.running:
 		top *= 0.65
 	var speed: float = riding.get_meta("speed")
-	speed = move_toward(speed, -stick.y * top, (20.0 if absf(stick.y) > 0.1 else 8.0) * delta)
+	var bus: bool = kind == "bus"
+	var power := 20.0 if absf(stick.y) > 0.1 else 8.0
+	if bus:
+		# Bus terasa berat: tarikan pelan, rem lebih kuat, meluncur saat gas dilepas.
+		power = 5.0 if absf(stick.y) <= 0.1 else (16.0 if stick.y * speed > 0.0 else 9.0)
+	var before := speed
+	speed = move_toward(speed, -stick.y * top, power * delta)
 	var turn := clampf(speed / 6.0, -1.0, 1.0)
-	steer = move_toward(steer, stick.x, 4.5 * delta)
-	riding.rotation.y -= steer * turn * (1.1 if kind == "bus" else 1.9) * delta
+	steer = move_toward(steer, stick.x, (2.2 if bus else 4.5) * delta)
+	riding.rotation.y -= steer * turn * (lerpf(1.1, 0.55, clampf(absf(speed) / top, 0.0, 1.0)) if bus else 1.9) * delta
 	var forward := riding.global_basis.z.normalized()
 	riding.velocity = forward * speed + Vector3(0, -6, 0)
 	riding.move_and_slide()
@@ -653,6 +663,13 @@ func _drive(stick: Vector2, delta: float) -> void:
 	var motor: bool = riding.get_meta("kind") == "motor"
 	lean = lerpf(lean, steer * clampf(after / 14.0, -1.0, 1.0) * (0.42 if motor else -0.04), 8 * delta)
 	riding.get_child(1).rotation.z = lean
+	if bus:
+		# Suspensi: bodi miring keluar saat belok, menukik saat direm.
+		var body: Node3D = riding.get_child(1)
+		lean = lerpf(lean, -steer * clampf(after / 14.0, -1.0, 1.0) * 0.07, 3 * delta)
+		body.rotation.z = lean
+		pitch_bus = lerpf(pitch_bus, clampf((before - speed) / maxf(delta, 0.001) * 0.0022, -0.035, 0.035), 4 * delta)
+		body.rotation.x = pitch_bus
 	sound.drive(riding.get_meta("kind"), clampf(absf(after) / top, 0.0, 1.0), absf(steer) > 0.75 and absf(after) > 11)
 	player.position = riding.position
 	player_model.rotation = Vector3(0, riding.rotation.y, lean if motor else 0.0)

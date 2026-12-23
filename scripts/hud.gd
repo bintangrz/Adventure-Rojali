@@ -44,13 +44,10 @@ class Minimap extends Control:
 							moved.append(c + p)
 						draw_colored_polygon(moved, Color("#34363c"))
 		for i in route.size() - 1:
-			var road_shape := Geometry2D.offset_polyline(PackedVector2Array([to_map(route[i]), to_map(route[i + 1])]), 5.0)
-			for shape in road_shape:
-				for piece in Geometry2D.intersect_polygons(shape, circle):
-					var moved := PackedVector2Array()
-					for p in piece:
-						moved.append(c + p)
-					draw_colored_polygon(moved, Color("#34363c"))
+			var a := to_map(route[i])
+			var b := to_map(route[i + 1])
+			if a.length() < RADIUS - 5 and b.length() < RADIUS - 5:
+				draw_line(c + a, c + b, Color("#34363c"), 10.0)
 		for s in shops:
 			var at := to_map(s.pos)
 			if at.length() < RADIUS - 8:

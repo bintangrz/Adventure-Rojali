@@ -1,10 +1,59 @@
 extends RefCounted
 ## Jalur antarkota: Jakarta - Bandung - Yogyakarta - Surabaya, mengelilingi luar kota awal.
 
-const POINTS := [Vector3(167, 0, 0), Vector3(900, 0, 0), Vector3(900, 0, 900), Vector3(-900, 0, 900), Vector3(-900, 0, 0), Vector3(-167, 0, 0)]
-## [nama, jarak dari gerbang timur]
-const TOWNS := [["JAKARTA", 73.0], ["BANDUNG", 1183.0], ["YOGYAKARTA", 2533.0], ["SURABAYA", 3883.0]]
+## Titik sudut jalur; jalan aslinya dibulatkan dan dibuat berkelok di _make_points().
+const CORNERS := [Vector3(167, 0, 0), Vector3(900, 0, 0), Vector3(900, 0, 900), Vector3(-900, 0, 900), Vector3(-900, 0, 0), Vector3(-167, 0, 0)]
+const SPOTS := [["JAKARTA", Vector3(240, 0, 0)], ["BANDUNG", Vector3(900, 0, 450)], ["YOGYAKARTA", Vector3(0, 0, 900)], ["SURABAYA", Vector3(-900, 0, 450)]]
 const STEP := 40.0
+
+static var POINTS: Array = _make_points()
+## [nama, jarak dari gerbang timur]
+static var TOWNS: Array = _make_towns()
+
+
+static func _make_towns() -> Array:
+	return SPOTS.map(func(spot): return [spot[0], nearest(spot[1])])
+
+
+static func _make_points() -> Array:
+	# Jalur dasar: garis lurus dengan tikungan bulat.
+	var base: Array = [CORNERS[0]]
+	var from: Vector3 = CORNERS[0]
+	for i in range(1, CORNERS.size()):
+		var corner: Vector3 = CORNERS[i]
+		var last := i == CORNERS.size() - 1
+		var to_end: Vector3 = corner if last else corner + (from.direction_to(corner)) * -140.0
+		var steps := ceili(from.distance_to(to_end) / 20.0)
+		for k in range(1, steps + 1):
+			base.append(from.lerp(to_end, float(k) / steps))
+		if not last:
+			var out: Vector3 = corner + corner.direction_to(CORNERS[i + 1]) * 140.0
+			for k in range(1, 13):
+				var t := k / 12.0
+				base.append(to_end.lerp(corner, t).lerp(corner.lerp(out, t), t))
+			from = out
+	# Kelokan, diluruskan di dekat kota dan ujung jalur.
+	var walked: Array = [0.0]
+	for i in range(1, base.size()):
+		walked.append(walked[i - 1] + base[i - 1].distance_to(base[i]))
+	var total: float = walked[-1]
+	var anchors: Array = [0.0, total]
+	for spot in SPOTS:
+		var best := 0
+		for i in base.size():
+			if base[i].distance_squared_to(spot[1]) < base[best].distance_squared_to(spot[1]):
+				best = i
+		anchors.append(walked[best])
+	var result: Array = []
+	for i in base.size():
+		var u: float = walked[i]
+		var damp := 1.0
+		for a in anchors:
+			damp = minf(damp, smoothstep(140.0, 300.0, absf(u - a)))
+		var forward: Vector3 = base[maxi(i - 1, 0)].direction_to(base[mini(i + 1, base.size() - 1)])
+		result.append(base[i] + forward.cross(Vector3.UP) * sin(TAU * u / 430.0) * 32.0 * damp)
+	return result
+
 
 var city: Node3D
 var rice_mesh: CylinderMesh
@@ -69,59 +118,85 @@ func _road() -> void:
 	var yellow: Material = city.mat(Color(0.9, 0.7, 0.1))
 	for i in POINTS.size() - 1:
 		var from: Vector3 = POINTS[i]
-		var total: float = from.distance_to(POINTS[i + 1])
-		var forward: Vector3 = (POINTS[i + 1] - from) / total
+		var piece: float = from.distance_to(POINTS[i + 1])
+		var forward: Vector3 = from.direction_to(POINTS[i + 1])
 		var side := forward.cross(Vector3.UP)
 		var turn := atan2(forward.x, forward.z)
-		var done := 0.0
-		# Dipotong per 40 m supaya bagian yang jauh tidak ikut digambar.
-		while done < total - 0.1:
-			var piece := minf(STEP, total - done)
-			var mid := from + forward * (done + piece / 2)
-			city.box(Vector3(14, 0.2, piece), asphalt, mid + Vector3(0, -0.1, 0), Vector3(0, turn, 0))
-			for edge in [-6.5, 6.5]:
-				city.box(Vector3(0.18, 0.02, piece), white, mid + side * edge + Vector3(0, 0.008, 0), Vector3(0, turn, 0))
-			for k in int(piece / 8):
-				city.box(Vector3(0.16, 0.02, 3.0), yellow, from + forward * (done + k * 8 + 3) + Vector3(0, 0.008, 0), Vector3(0, turn, 0))
-			done += piece
-	for i in range(1, POINTS.size() - 1):
-		city.box(Vector3(14, 0.19, 14), asphalt, POINTS[i] + Vector3(0, -0.1, 0))
+		var mid := from + forward * (piece / 2)
+		# Dilebihkan sedikit supaya sambungan di tikungan tidak bercelah.
+		city.box(Vector3(14, 0.2, snappedf(piece + 2.0, 0.5)), asphalt, mid + Vector3(0, -0.1 - (i % 2) * 0.004, 0), Vector3(0, turn, 0))
+		for edge in [-6.5, 6.5]:
+			city.box(Vector3(0.18, 0.02, snappedf(piece + 0.6, 0.5)), white, mid + side * edge + Vector3(0, 0.008, 0), Vector3(0, turn, 0))
+		if i % 2 == 0 or piece > 12.0:
+			city.box(Vector3(0.16, 0.02, 3.5), yellow, mid + Vector3(0, 0.009, 0), Vector3(0, turn, 0))
 
 
+## Pemandangan berbeda di tiap ruas antarkota.
 func _scenery(s: float, index: int) -> void:
+	var region := 0
 	for town in TOWNS:
 		if absf(s - town[1]) < 120:
 			return
+		if s > town[1]:
+			region += 1
+	if s < 45 or s > length() - 45:
+		return
 	var here := at(s)
 	var p: Vector3 = here[0]
 	var forward: Vector3 = here[1]
 	var side := forward.cross(Vector3.UP)
-	# Hindari tikungan.
-	for i in range(1, POINTS.size() - 1):
-		if p.distance_to(POINTS[i]) < 30:
-			return
-	if s < 45 or s > length() - 45:
+	var turn := atan2(forward.x, forward.z)
+	if index % 2 == 0:
+		city._pole(p + side * 9.5)
+	# Terowongan di pegunungan dan jembatan rangka menjelang Surabaya.
+	if region == 2 and s > TOWNS[1][1] + 480 and s < TOWNS[1][1] + 640:
+		_tunnel(p, side, turn)
 		return
-	city._pole(p + side * 9.0)
+	if region == 3 and s > TOWNS[2][1] + 480 and s < TOWNS[2][1] + 640:
+		_bridge(p, side, turn)
+		return
 	for way in [-1.0, 1.0]:
-		var kind: int = (index / 4 + (1 if way > 0 else 0) + int(s / 900)) % 4
-		var near: Vector3 = p + side * way * 15.0
-		var far: Vector3 = p + side * way * 34.0
-		match kind:
-			0:
-				_rice(p + side * way * 26.0, forward)
-				city._palm(p + side * way * 10.0)
-			1:
-				city._house(near + forward * 8, atan2(-side.x * way, -side.z * way))
-				city._banana(near - forward * 9)
-				city._tree(far)
-			2:
-				for k in [-13.0, 0.0, 13.0]:
-					city._tree(near + forward * k + side * way * city.rng.randf_range(0, 6))
-				city._palm(far)
-			3:
-				_hill(p + side * way * 52.0, 20.0 + float(index % 5) * 3.0)
-				city._tree(near)
+		var out: Vector3 = side * way
+		var face := atan2(-out.x, -out.z)
+		var block := index / 5 + (1 if way > 0 else 0)
+		match region:
+			0, 1:  # Pinggiran Jakarta, lalu tol lewat sawah dan kampung.
+				if s < 520:
+					_tower(p + out * 26.0, turn, index * 3 + int(way))
+					city._tree(p + out * 11.0)
+				elif block % 3 == 0:
+					city._house(p + out * 16.0, face)
+					city._banana(p + out * 12.0 + forward * 9)
+					city._tree(p + out * 30.0)
+				else:
+					_rice(p + out * 28.0, forward)
+					city._palm(p + out * 10.5)
+			2:  # Pegunungan Priangan: kebun teh dan hutan pinus.
+				if block % 3 == 0:
+					for k in 4:
+						_pine(p + out * (12.0 + city.rng.randf_range(0, 14)) + forward * (k * 9.0 - 14))
+				else:
+					_tea(p, forward, out)
+				if index % 3 == 0:
+					_hill(p + out * 75.0, 34.0 + float(index % 4) * 6.0)
+			3:  # Jawa Timur: pasar pinggir jalan dan ladang tebu.
+				if block % 3 == 0:
+					_stall(p + out * 12.0, face, index)
+					_stall(p + out * 12.0 + forward * 9, face, index + 1)
+					city._tree(p + out * 24.0)
+				else:
+					_cane(p, forward, out)
+					city._palm(p + out * 10.0)
+				if index % 6 == 0:
+					_hill(p + out * 90.0, 40.0)
+			_:  # Jalur pantai menuju Jakarta: laut di satu sisi.
+				if way > 0:
+					city.box(Vector3(34, 0.06, 44), city.mat(Color("#a38a58"), 1.0), p + out * 27.0 + Vector3(0, -0.02, 0), Vector3(0, turn, 0))
+					city.box(Vector3(160, 0.05, 44), city.mat(Color("#146c94"), 0.25, 0.3), p + out * 124.0 + Vector3(0, 0.02, 0), Vector3(0, turn, 0))
+					city._palm(p + out * city.rng.randf_range(11, 18))
+				else:
+					city._tree(p + out * 13.0)
+					city._house(p + out * 26.0 + forward * 8, face)
 	# Penunjuk jalan sebelum tiap kota.
 	for town in TOWNS:
 		var ahead: float = town[1] - s
@@ -129,6 +204,76 @@ func _scenery(s: float, index: int) -> void:
 			var post: Vector3 = p - side * 9.0
 			city.cyl(0.12, 0.12, 3.5, city.mat(Color("#8a9099"), 0.4, 0.6), post + Vector3(0, 1.75, 0))
 			city.sign_board("%s  %d m" % [town[0], int(ahead)], post + Vector3(0, 3.6, 0), atan2(-forward.x, -forward.z), 6.0, Color("#1b5e20"))
+
+
+func _tower(pos: Vector3, turn: float, seed_value: int) -> void:
+	var height := 14.0 + float(posmod(seed_value * 7, 6)) * 4.0
+	var colors := [Color("#8f9aa3"), Color("#9c8874"), Color("#6d8299"), Color("#a1968f")]
+	city.box(Vector3(12, height, 12), city.mat(colors[posmod(seed_value, 4)], 0.7), pos + Vector3(0, height / 2, 0), Vector3(0, turn, 0))
+	var glass: Material = city.mat(Color("#35506b"), 0.08, 0.8)
+	for floor_index in int(height / 3.0):
+		city.box(Vector3(12.2, 1.6, 12.2), glass, pos + Vector3(0, 2.0 + floor_index * 3.0, 0), Vector3(0, turn, 0))
+	city.collider(Vector3(10, 6, 10), pos + Vector3(0, 3, 0))
+
+
+func _pine(pos: Vector3) -> void:
+	city.cyl(0.15, 0.25, 1.6, city.mat(Color("#5d4330"), 1.0), pos + Vector3(0, 0.8, 0), Vector3.ZERO, 6)
+	for k in 3:
+		city.cyl(0.0, 2.0 - k * 0.45, 2.4, city.mat(Color("#24502e"), 1.0), pos + Vector3(0, 2.4 + k * 1.3, 0), Vector3.ZERO, 8)
+
+
+func _tea(p: Vector3, forward: Vector3, out: Vector3) -> void:
+	for row in 4:
+		for k in 10:
+			var spot: Vector3 = p + out * (11.0 + row * 3.4) + forward * (k * 3.9 - 17.5) + Vector3(0, 0.45, 0)
+			var basis := Basis(Vector3.UP, city.rng.randf() * TAU).scaled(Vector3(0.7, 0.42, 0.7))
+			city._add(city._canopy(), city._foliage("res://textures/leaves.png"), Transform3D(basis, spot))
+
+
+func _cane(p: Vector3, forward: Vector3, out: Vector3) -> void:
+	for row in 4:
+		for k in 7:
+			var spot: Vector3 = p + out * (15.0 + row * 3.6 + city.rng.randf()) + forward * (k * 5.6 - 17.0) + Vector3(0, 1.1, 0)
+			var basis := Basis(Vector3.UP, city.rng.randf() * TAU).scaled(Vector3(0.75, 1.15, 0.75))
+			city._add(city._canopy(), city._foliage("res://textures/leaves.png"), Transform3D(basis, spot))
+
+
+func _stall(pos: Vector3, face: float, index: int) -> void:
+	var front := Vector3(sin(face), 0, cos(face))
+	var right := Vector3(front.z, 0, -front.x)
+	var wood: Material = city.tex("wood", Color(0.8, 0.65, 0.5), 1.0)
+	var cloth: Material = city.mat([Color("#d32f2f"), Color("#1976d2"), Color("#f9a825"), Color("#388e3c")][posmod(index, 4)], 0.9)
+	for x in [-2.0, 2.0]:
+		city.cyl(0.07, 0.07, 2.6, wood, pos + right * x + front + Vector3(0, 1.3, 0), Vector3.ZERO, 6)
+	city.box(Vector3(4.6, 0.12, 3.2), cloth, pos + Vector3(0, 2.7, 0), Vector3(0.12, face, 0))
+	city.box(Vector3(3.8, 0.9, 1.0), wood, pos + Vector3(0, 0.45, 0), Vector3(0, face, 0))
+	for k in 6:
+		city.ball(0.22, city.mat([Color("#ff8f00"), Color("#7cb342"), Color("#e53935")][k % 3], 0.6), pos + right * (k * 0.55 - 1.4) + Vector3(0, 1.1, 0))
+	city.collider(Vector3(3, 2, 3), pos + Vector3(0, 1, 0))
+
+
+func _tunnel(p: Vector3, side: Vector3, turn: float) -> void:
+	var stone: Material = city.tex("concrete", Color(0.55, 0.55, 0.57), 0.4)
+	var lamp: StandardMaterial3D = city.mat(Color("#ffdf9a"))
+	lamp.emission_enabled = true
+	lamp.emission = Color("#ffc55c")
+	for way in [-1.0, 1.0]:
+		city.box(Vector3(1.0, 6.5, 41), stone, p + side * way * 8.0 + Vector3(0, 3.25, 0), Vector3(0, turn, 0))
+		city.box(Vector3(0.1, 0.25, 6), lamp, p + side * way * 7.45 + Vector3(0, 5.0, 0), Vector3(0, turn, 0))
+		city.box(Vector3(12, 8, 41), city.mat(Color("#4f7d45"), 1.0), p + side * way * 14.5 + Vector3(0, 4.0, 0), Vector3(0, turn, 0))
+	city.box(Vector3(17, 1.0, 41), stone, p + Vector3(0, 7.0, 0), Vector3(0, turn, 0))
+
+
+func _bridge(p: Vector3, side: Vector3, turn: float) -> void:
+	var steel: Material = city.mat(Color("#c62828"), 0.4, 0.5)
+	var forward := Vector3(sin(turn), 0, cos(turn))
+	city.box(Vector3(120, 0.05, 41), city.mat(Color("#2d6f7d"), 0.1, 0.4), p + Vector3(0, -0.04, 0), Vector3(0, turn, 0))
+	for way in [-1.0, 1.0]:
+		var rail: Vector3 = p + side * way * 7.8
+		city.box(Vector3(0.4, 0.5, 41), steel, rail + Vector3(0, 0.9, 0), Vector3(0, turn, 0))
+		city.box(Vector3(0.4, 0.4, 41), steel, rail + Vector3(0, 6.0, 0), Vector3(0, turn, 0))
+		for k in [-15.0, -5.0, 5.0, 15.0]:
+			city.box(Vector3(0.3, 7.6, 0.3), steel, rail + forward * k + Vector3(0, 3.2, 0), Vector3(0.7 if int(k + 15) % 20 == 0 else -0.7, turn, 0))
 
 
 func _rice(center: Vector3, forward: Vector3) -> void:

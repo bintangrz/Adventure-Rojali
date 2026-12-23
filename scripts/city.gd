@@ -30,7 +30,7 @@ float noise(vec2 p) {
 }
 void sky() {
 	float up = max(EYEDIR.y, 0.0);
-	vec3 color = mix(vec3(0.72, 0.83, 0.93), vec3(0.16, 0.38, 0.75), pow(up, 0.55));
+	vec3 color = mix(vec3(0.96, 0.83, 0.68), vec3(0.15, 0.36, 0.74), pow(up, 0.45));
 	vec2 p = EYEDIR.xz / (up + 0.12) * 1.6;
 	float cloud = noise(p) * 0.55 + noise(p * 2.3) * 0.3 + noise(p * 5.1) * 0.15;
 	cloud = smoothstep(0.48, 0.8, cloud) * smoothstep(0.02, 0.2, up);
@@ -205,24 +205,27 @@ func _sky() -> void:
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.ambient_light_energy = 0.48
-	env.tonemap_exposure = 0.88
+	env.ambient_light_energy = 0.55
+	env.tonemap_exposure = 0.92
 	env.tonemap_mode = Environment.TONE_MAPPER_ACES
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.12
+	env.adjustment_saturation = 1.18
+	env.adjustment_contrast = 1.06
+	env.glow_intensity = 0.5
+	env.glow_bloom = 0.06
 	env.fog_enabled = true
-	env.fog_light_color = Color("#c4d6e6")
+	env.fog_light_color = Color("#e8d3bc")
 	env.fog_density = 0.0014
 	env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-40, -38, 0)
-	sun.light_color = Color("#ffe8c4")
-	sun.light_energy = 1.0
+	sun.rotation_degrees = Vector3(-30, -38, 0)
+	sun.light_color = Color("#ffd9a0")
+	sun.light_energy = 1.25
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 60
+	sun.directional_shadow_max_distance = 85
 	add_child(sun)
 
 
@@ -660,31 +663,83 @@ func _mall(c: Vector3) -> void:
 
 # ---------------------------------------------------------------- tanaman dan suasana jalan
 
+## Daun berupa kartu bergambar transparan: lebih rimbun dan lebih ringan daripada bola.
+func _foliage(path: String) -> StandardMaterial3D:
+	if not cache.has(path):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = load(path)
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.4
+		m.vertex_color_use_as_albedo = true
+		m.roughness = 1.0
+		cache[path] = m
+	return cache[path]
+
+
+## Satu bidang daun dua sisi; normalnya sama di kedua sisi supaya tidak gelap dari belakang.
+func _card(st: SurfaceTool, corners: Array, uvs: Array, normals: Array, shade: float) -> void:
+	for order in [[0, 1, 2, 0, 2, 3], [0, 2, 1, 0, 3, 2]]:
+		for i in order:
+			st.set_color(Color(shade, shade, shade))
+			st.set_uv(uvs[i])
+			st.set_normal(normals[i])
+			st.add_vertex(corners[i])
+
+
+func _canopy() -> ArrayMesh:
+	if not cache.has("canopy"):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for i in 22:
+			var center := Vector3(rng.randf_range(-1.4, 1.4), rng.randf_range(-0.8, 1.1), rng.randf_range(-1.4, 1.4))
+			var turn := Basis.from_euler(Vector3(rng.randf_range(-0.9, 0.9), rng.randf() * TAU, rng.randf_range(-0.4, 0.4)))
+			var size := rng.randf_range(0.8, 1.15)
+			var corners := []
+			var normals := []
+			for v in [Vector3(-1, -1, 0), Vector3(1, -1, 0), Vector3(1, 1, 0), Vector3(-1, 1, 0)]:
+				var p: Vector3 = center + turn * (v * size)
+				corners.append(p)
+				normals.append((p.normalized() + Vector3.UP).normalized())
+			_card(st, corners, [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)], normals, clampf(0.85 + center.y * 0.2, 0.6, 1.1))
+		cache["canopy"] = st.commit()
+	return cache["canopy"]
+
+
+func _frond() -> ArrayMesh:
+	if not cache.has("frond"):
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var spine := [Vector3(0, 0, 0), Vector3(0, 0.45, 1.1), Vector3(0, 0.35, 2.2), Vector3(0, -0.35, 3.2)]
+		for k in 3:
+			var a: Vector3 = spine[k]
+			var b: Vector3 = spine[k + 1]
+			var half := Vector3(0.75, -0.15, 0)
+			var flip := Vector3(-0.75, -0.15, 0)
+			for side in [[half, 0.0], [flip, 1.0]]:
+				_card(st, [a, b, b + side[0], a + side[0]], [Vector2(k / 3.0, 0.5), Vector2((k + 1) / 3.0, 0.5),
+					Vector2((k + 1) / 3.0, side[1]), Vector2(k / 3.0, side[1])], [Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP], 1.0)
+		cache["frond"] = st.commit()
+	return cache["frond"]
+
+
 func _palm(pos: Vector3) -> void:
 	var trunk := tex("wood", Color(0.75, 0.62, 0.5), 1.0, 1.0)
-	var leaf := mat(Color("#2c7a2f"), 0.6)
-	var height := rng.randf_range(5.5, 7.0)
+	var height := rng.randf_range(5.5, 7.5)
 	cyl(0.14, 0.25, height, trunk, pos + Vector3(0, height / 2, 0))
 	collider(Vector3(0.4, 3, 0.4), pos + Vector3(0, 1.5, 0))
-	var lift := [0.22, 0.34, 0.18, -0.22]
-	for i in 8:
-		var turn := Basis(Vector3.UP, i * TAU / 8 + rng.randf() * 0.3)
-		var top := pos + Vector3(0, height, 0)
-		# Daun melengkung dari beberapa bilah yang makin turun.
-		for k in 4:
-			var at: Vector3 = top + turn * Vector3(0, lift[k], 0.45 + k * 0.72)
-			box(Vector3(0.75 - k * 0.15, 0.03, 0.82), leaf, at, (turn * Basis(Vector3.RIGHT, -0.45 + k * 0.33)).get_euler())
+	var leaf := _foliage("res://textures/frond.png")
+	for i in 9:
+		var turn := Basis(Vector3.UP, i * TAU / 9 + rng.randf() * 0.3) * Basis(Vector3.RIGHT, rng.randf_range(-0.35, 0.2))
+		_add(_frond(), leaf, Transform3D(turn, pos + Vector3(0, height - 0.1, 0)))
 	for i in 3:
 		ball(0.17, mat(Color("#6d8b2a")), pos + Vector3(cos(i * 2.1) * 0.25, height - 0.25, sin(i * 2.1) * 0.25))
 
 
 func _tree(pos: Vector3) -> void:
-	cyl(0.18, 0.3, 2.6, tex("wood", Color(0.6, 0.45, 0.35), 1.0), pos + Vector3(0, 1.3, 0))
+	cyl(0.16, 0.3, 2.8, tex("wood", Color(0.6, 0.45, 0.35), 1.0), pos + Vector3(0, 1.4, 0))
 	collider(Vector3(0.5, 3, 0.5), pos + Vector3(0, 1.5, 0))
-	var leaves := [mat(Color("#2e6b2a")), mat(Color("#3f8633")), mat(Color("#54983a"))]
-	for i in 9:
-		var offset := Vector3(rng.randf_range(-1.3, 1.3), rng.randf_range(2.6, 4.2), rng.randf_range(-1.3, 1.3))
-		ball(rng.randf_range(0.75, 1.15), leaves[i % 3], pos + offset)
+	var turn := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.85, 1.25))
+	_add(_canopy(), _foliage("res://textures/leaves.png"), Transform3D(turn, pos + Vector3(0, 3.6, 0)))
 
 
 func _banana(pos: Vector3) -> void:
@@ -809,35 +864,24 @@ func _wheel(parent: Node3D, pos: Vector3, radius: float) -> void:
 
 func bus_model(color: Color) -> Node3D:
 	var bus := Node3D.new()
-	var paint := mat(color, 0.18, 0.45)
-	var glass := mat(Color("#101c28"), 0.05, 0.8)
-	_extrude([Vector2(-5.0, 0.55), Vector2(4.9, 0.55), Vector2(5.05, 1.6), Vector2(-5.0, 1.6)], 2.6, paint, bus)
-	_extrude([Vector2(-5.0, 1.6), Vector2(5.05, 1.6), Vector2(4.75, 2.85), Vector2(-5.0, 2.85)], 2.52, glass, bus)
-	_extrude([Vector2(-5.0, 2.85), Vector2(4.8, 2.85), Vector2(4.4, 3.25), Vector2(-4.8, 3.25)], 2.6, paint, bus)
-	for z in [-4.9, -3.0, -1.0, 1.0, 3.0]:
-		_part(bus, _box_mesh(Vector3(2.62, 1.25, 0.12)), paint, Vector3(0, 2.22, z + 0.06))
-	_part(bus, _box_mesh(Vector3(2.63, 0.18, 9.8)), mat(Color("#ffca28"), 0.3, 0.4), Vector3(0, 1.35, 0))
-	for x in [-1.22, 1.22]:
-		for z in [-3.3, 3.2]:
-			_wheel(bus, Vector3(x, 0.55, z), 0.55)
-	var head := mat(Color("#fffbe0"))
-	head.emission_enabled = true
-	head.emission = Color("#fff3b0")
-	for x in [-0.85, 0.85]:
-		_part(bus, _box_mesh(Vector3(0.45, 0.22, 0.08)), head, Vector3(x, 0.95, 5.03))
-	# Lampu rem belakang.
-	var tail := mat(Color("#ff3d2e"))
-	tail.emission_enabled = true
-	tail.emission = Color("#c4160c")
-	for x in [-1.0, 1.0]:
-		_part(bus, _box_mesh(Vector3(0.3, 0.45, 0.06)), tail, Vector3(x, 1.05, -5.03))
-	for data in [[Vector3(0, 1.05, -5.07), PI], [Vector3(1.33, 1.0, 0), PI / 2], [Vector3(-1.33, 1.0, 0), -PI / 2], [Vector3(0, 3.05, 4.66), 0.0]]:
+	var model: Node3D = load("res://models/coach_tour_bus.glb").instantiate()
+	model.scale = Vector3.ONE * 5.25
+	model.position.y = 1.76
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		var paint: StandardMaterial3D = mesh.get_active_material(0).duplicate()
+		paint.albedo_color = color.lightened(0.15)
+		paint.roughness = 0.3
+		paint.metallic = 0.25
+		mesh.material_override = paint
+	bus.add_child(model)
+	for data in [[Vector3(1.27, 1.25, 0), PI / 2], [Vector3(-1.27, 1.25, 0), -PI / 2], [Vector3(0, 1.3, -5.06), PI]]:
 		var label := Label3D.new()
 		label.text = "ROJALI JAYA"
 		label.font_size = 96
-		label.pixel_size = 0.0045 if data[1] == 0.0 or data[1] == PI else 0.008
+		label.pixel_size = 0.004 if data[1] == PI else 0.007
 		label.position = data[0]
 		label.rotation.y = data[1]
+		label.visibility_range_end = 60
 		bus.add_child(label)
 	return bus
 

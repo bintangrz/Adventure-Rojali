@@ -23,8 +23,8 @@ jobs:
       - name: Pasang Godot dan template ekspor
         run: |
           base=https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-stable
-          curl -sSfLo /tmp/godot.zip $base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
-          curl -sSfLo /tmp/templates.tpz $base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
+          curl -sSfL --retry 5 --retry-all-errors -o /tmp/godot.zip $base/Godot_v${GODOT_VERSION}-stable_linux.x86_64.zip
+          curl -sSfL --retry 5 --retry-all-errors -o /tmp/templates.tpz $base/Godot_v${GODOT_VERSION}-stable_export_templates.tpz
           unzip -q /tmp/godot.zip -d /tmp/godot
           sudo mv /tmp/godot/Godot_v${GODOT_VERSION}-stable_linux.x86_64 /usr/local/bin/godot
           dir=$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.stable

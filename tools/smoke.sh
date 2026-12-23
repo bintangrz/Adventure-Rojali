@@ -17,7 +17,7 @@ wait_for() {
 
 # Cetak tangkapan layar kecil ke log (base64).
 show() {
-  convert "$1" -resize 480x -quality 55 jpg:- | base64 -w 200 | sed "s/^/IMG $2 /"
+  python3 -c "import sys,io,base64; from PIL import Image; im=Image.open(sys.argv[1]).convert('RGB'); im.thumbnail((480,480)); b=io.BytesIO(); im.save(b,'JPEG',quality=55); print(base64.b64encode(b.getvalue()).decode())" "$1" | fold -w 200 | sed "s/^/IMG $2 /"
 }
 
 fail() {

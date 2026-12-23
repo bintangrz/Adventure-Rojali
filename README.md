@@ -5,7 +5,8 @@ Game 3D open world third-person di kota bergaya Indonesia (Godot 4.8, Android).
 ## Fitur
 - Jalan, lari, lompat, pukul
 - Naik motor dan mobil, ada lalu lintas dan pejalan kaki
-- Monas, taman, warung, minimap
+- Kampung, ruko, pasar, masjid, SPBU, sawah, Monas, gapura, dan minimap
+- Angkot dan mobil di jalan, suara mesin, klakson, langkah, dan musik bernuansa gamelan
 - Misi ojek dan tangkap copet
 
 ## Kontrol

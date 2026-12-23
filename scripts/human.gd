@@ -32,9 +32,10 @@ func setup(tint: Color, lod: int) -> void:
 	play("idle")
 
 
-func play(clip: String) -> void:
+func play(clip: String, pace := 1.0) -> void:
+	anim.speed_scale = pace
 	if anim.current_animation != clip:
-		anim.play(clip, 0.2)
+		anim.play(clip, 0.25)
 
 
 ## Arahkan animasi (yang menggerakkan node) ke tulang pada kerangka model.

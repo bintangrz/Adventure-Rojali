@@ -28,19 +28,19 @@ class Minimap extends Control:
 		var c := Vector2(RADIUS, RADIUS)
 		draw_circle(c, RADIUS + 5, Color(0.05, 0.05, 0.06, 0.9))
 		draw_circle(c, RADIUS, Color("#8d7f6c"))
+		var circle := PackedVector2Array()
+		for i in 32:
+			circle.append(Vector2.from_angle(i * TAU / 32) * (RADIUS - 2))
 		for road in [-80, -40, 0, 40, 80]:
 			for line in [[Vector3(road, 0, -85), Vector3(road, 0, 85)], [Vector3(-85, 0, road), Vector3(85, 0, road)]]:
-				var a := to_map(line[0])
-				var b := to_map(line[1])
-				var hit := Geometry2D.segment_intersects_circle(a, b, Vector2.ZERO, RADIUS - 6)
-				if hit >= 0:
-					a = a.lerp(b, hit)
-				elif a.length() > RADIUS:
-					continue
-				var back := Geometry2D.segment_intersects_circle(b, a, Vector2.ZERO, RADIUS - 6)
-				if back >= 0:
-					b = b.lerp(a, back)
-				draw_line(c + a, c + b, Color("#34363c"), 14)
+				# Potong jalan persis di tepi lingkaran.
+				var ribbon := Geometry2D.offset_polyline(PackedVector2Array([to_map(line[0]), to_map(line[1])]), 7.0)
+				for shape in ribbon:
+					for piece in Geometry2D.intersect_polygons(shape, circle):
+						var moved := PackedVector2Array()
+						for p in piece:
+							moved.append(c + p)
+						draw_colored_polygon(moved, Color("#34363c"))
 		for v in vehicles:
 			var p := to_map(v.position)
 			if p.length() < RADIUS - 8:
@@ -97,7 +97,7 @@ func _ready() -> void:
 	add_child(minimap)
 	joystick = Stick.new()
 	add_child(joystick)
-	for data in [["pukul", "PUKUL", 80.0], ["lari", "GAS / LARI", 62.0], ["lompat", "LOMPAT", 58.0], ["naik", "NAIK", 58.0]]:
+	for data in [["pukul", "PUKUL", 80.0], ["lari", "GAS / LARI", 62.0], ["lompat", "LOMPAT", 58.0], ["naik", "NAIK", 58.0], ["klakson", "KLAKSON", 48.0], ["musik", "MUSIK", 40.0]]:
 		var b := Round.new()
 		b.text = data[1]
 		b.radius = data[2]
@@ -129,6 +129,8 @@ func _layout() -> void:
 	buttons.lari.position = view - Vector2(300, 90)
 	buttons.lompat.position = view - Vector2(285, 240)
 	buttons.naik.position = view - Vector2(120, 310)
+	buttons.klakson.position = view - Vector2(440, 70)
+	buttons.musik.position = Vector2(view.x - 64, 60)
 	money_label.position = Vector2(245, 24)
 	mission_label.position = Vector2(245, 72)
 	toast_label.position = Vector2(0, 130)

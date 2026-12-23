@@ -4,8 +4,9 @@ extends Node3D
 const HudScript := preload("res://scripts/hud.gd")
 const CityScript := preload("res://scripts/city.gd")
 const HumanScript := preload("res://scripts/human.gd")
-const WALK := 3.2
-const RUN := 7.0
+const SoundScript := preload("res://scripts/sound.gd")
+const WALK := 2.6
+const RUN := 6.4
 
 var city: Node3D
 var hud: CanvasLayer
@@ -28,6 +29,10 @@ var mission := {}            # type, step, target
 var marker: Node3D
 var message_timer := 0.0
 var rng := RandomNumberGenerator.new()
+var sound: Node
+var step_distance := 0.0
+var lean := 0.0
+var steer := 0.0
 
 
 func _ready() -> void:
@@ -40,6 +45,8 @@ func _ready() -> void:
 	_build_marker()
 	hud = HudScript.new()
 	add_child(hud)
+	sound = SoundScript.new()
+	add_child(sound)
 	hud.action.connect(_on_action)
 	hud.look.connect(func(relative: Vector2):
 		yaw -= relative.x * 0.006
@@ -122,12 +129,12 @@ func _build_vehicles() -> void:
 	_add_vehicle("motor", Vector3(43, 0.05, -30), 0, Color.BLACK)
 	_add_vehicle("mobil", Vector3(-43, 0.05, 30), 0, Color("#1565c0"))
 	# Lalu lintas: berjalan lurus di jalurnya lalu berputar ke ujung lagi.
-	var colors := [Color("#eceff1"), Color("#ffb300"), Color("#2e7d32"), Color("#37474f")]
+	var colors := [Color("#eceff1"), Color("#1e88e5"), Color("#2e7d32"), Color("#37474f")]
 	for i in 8:
 		var along_z := i % 2 == 0
 		var road: float = [-40.0, 0.0, 40.0, 80.0][int(i / 2.0)] - (40.0 if not along_z else 0.0)
 		var direction := 1.0 if i % 4 < 2 else -1.0
-		var car: Node3D = city.car_model(colors[i % 4])
+		var car: Node3D = city.car_model(colors[i % 4], "angkot" if i % 4 in [1, 2] else "sedan")
 		add_child(car)
 		var offset := rng.randf_range(-70, 70)
 		var lane := 2.6 * direction
@@ -138,7 +145,7 @@ func _build_vehicles() -> void:
 
 func _build_people() -> void:
 	var shirts := [Color.WHITE, Color(0.35, 0.6, 1), Color(0.4, 0.9, 0.45), Color(1, 0.65, 0.25), Color(0.8, 0.45, 1)]
-	for i in 14:
+	for i in 10:
 		var model := _person(shirts[i % 5], 2)
 		var block_x := float(rng.randi_range(-2, 1)) * 40.0 + 20.0
 		var block_z := float(rng.randi_range(-2, 1)) * 40.0 + 20.0
@@ -203,6 +210,7 @@ func _mission_text() -> String:
 
 func _reward(amount: int, text: String) -> void:
 	money += amount
+	sound.play("coin", -4)
 	hud.toast(text + "  +Rp" + str(amount))
 
 
@@ -244,7 +252,11 @@ func _nearest_vehicle() -> CharacterBody3D:
 
 
 func _on_action(id: String) -> void:
-	if id == "naik":
+	if id == "klakson":
+		sound.play("horn", -5, 1.25 if riding and riding.get_meta("kind") == "motor" else 1.0)
+	elif id == "musik":
+		hud.toast("Musik " + ("nyala" if sound.toggle_music() else "mati"))
+	elif id == "naik":
 		if riding:
 			_dismount()
 		else:
@@ -253,6 +265,7 @@ func _on_action(id: String) -> void:
 				_mount(v)
 	elif id == "lompat" and riding == null and player.is_on_floor():
 		player.velocity.y = 6.0
+		sound.play("jump", -6)
 		busy = 0
 	elif id == "pukul" and riding == null and busy <= 0:
 		busy = 0.45
@@ -261,6 +274,7 @@ func _on_action(id: String) -> void:
 
 
 func _hit() -> void:
+	sound.play("punch", -4)
 	var forward := player_model.global_basis.z.normalized()
 	if mission.type == "copet":
 		var thief: Node3D = mission.thief
@@ -290,6 +304,8 @@ func _mount(v: CharacterBody3D) -> void:
 	player_model.visible = v.get_meta("kind") == "motor"
 	player_model.play("sit")
 	yaw = v.rotation.y + PI
+	steer = 0.0
+	lean = 0.0
 
 
 func _dismount() -> void:
@@ -300,13 +316,18 @@ func _dismount() -> void:
 	query.exclude = [riding.get_rid()]
 	if space.intersect_ray(query):
 		spot = riding.position - side * 1.8
+	var riding_heading := riding.rotation.y
 	riding.set_meta("speed", 0.0)
+	riding.get_child(1).rotation.z = 0.0
+	sound.drive("", 0, false)
 	arm.remove_excluded_object(riding.get_rid())
 	arm.spring_length = 4.2
 	riding = null
 	player.position = spot + Vector3(0, 0.2, 0)
 	player.get_child(0).disabled = false
 	player_model.visible = true
+	player_model.rotation = Vector3(0, riding_heading, 0)
+	player.reset_physics_interpolation()
 	player_model.play("idle")
 
 
@@ -341,20 +362,36 @@ func _walk(stick: Vector2, delta: float) -> void:
 	var speed := RUN if fast else WALK
 	if busy > 0:
 		speed = 0.0
-	player.velocity.x = direction.x * speed
-	player.velocity.z = direction.z * speed
+	var flat := Vector2(player.velocity.x, player.velocity.z)
+	var wanted := Vector2(direction.x, direction.z) * speed
+	flat = flat.move_toward(wanted, (16.0 if wanted.length() > flat.length() else 22.0) * delta)
+	player.velocity.x = flat.x
+	player.velocity.z = flat.y
 	player.velocity.y -= 18.0 * delta
 	player.move_and_slide()
 	if direction.length() > 0.1 and speed > 0:
-		player_model.rotation.y = lerp_angle(player_model.rotation.y, atan2(direction.x, direction.z), 12 * delta)
+		player_model.rotation.y = lerp_angle(player_model.rotation.y, atan2(direction.x, direction.z), 9 * delta)
+		# Kamera pelan-pelan mengikuti arah jalan.
+		if look_idle > 1.2 and stick.y < 0.3:
+			yaw = lerp_angle(yaw, player_model.rotation.y + PI, 1.1 * delta)
 	if busy > 0:
 		return
 	if not player.is_on_floor() and absf(player.velocity.y) > 1.0:
 		player_model.play("jump")
-	elif direction.length() > 0.1:
-		player_model.play("run" if fast else "walk")
 	else:
-		player_model.play("idle")
+		# Kecepatan animasi mengikuti kecepatan kaki supaya tidak meluncur.
+		var pace := Vector2(player.velocity.x, player.velocity.z).length()
+		if pace > 3.6:
+			player_model.play("run", clampf(pace / 5.5, 0.7, 1.25))
+		elif pace > 0.25:
+			player_model.play("walk", clampf(pace / 1.8, 0.6, 1.7))
+		else:
+			player_model.play("idle")
+		if player.is_on_floor() and pace > 0.5:
+			step_distance += pace * delta
+			if step_distance > (1.5 if pace > 3.6 else 0.85):
+				step_distance = 0.0
+				sound.play("step", -8, randf_range(0.85, 1.15))
 
 
 func _drive(stick: Vector2, delta: float) -> void:
@@ -364,14 +401,22 @@ func _drive(stick: Vector2, delta: float) -> void:
 	var speed: float = riding.get_meta("speed")
 	speed = move_toward(speed, -stick.y * top, (20.0 if absf(stick.y) > 0.1 else 8.0) * delta)
 	var turn := clampf(speed / 6.0, -1.0, 1.0)
-	riding.rotation.y -= stick.x * turn * 1.9 * delta
+	steer = move_toward(steer, stick.x, 4.5 * delta)
+	riding.rotation.y -= steer * turn * 1.9 * delta
 	var forward := riding.global_basis.z.normalized()
 	riding.velocity = forward * speed + Vector3(0, -6, 0)
 	riding.move_and_slide()
-	riding.set_meta("speed", Vector3(riding.velocity.x, 0, riding.velocity.z).dot(forward))
+	var after := Vector3(riding.velocity.x, 0, riding.velocity.z).dot(forward)
+	if absf(speed) > 8 and absf(after) < absf(speed) * 0.5:
+		sound.play("impact", -4)
+	riding.set_meta("speed", after)
+	var motor: bool = riding.get_meta("kind") == "motor"
+	lean = lerpf(lean, steer * clampf(after / 14.0, -1.0, 1.0) * (0.42 if motor else -0.04), 8 * delta)
+	riding.get_child(1).rotation.z = lean
+	sound.drive(riding.get_meta("kind"), clampf(absf(after) / top, 0.0, 1.0), absf(steer) > 0.75 and absf(after) > 11)
 	player.position = riding.position
-	player_model.rotation.y = riding.rotation.y
-	player_model.position = Vector3(0, 0.1, -0.2) if riding.get_meta("kind") == "motor" else Vector3.ZERO
+	player_model.rotation = Vector3(0, riding.rotation.y, lean if motor else 0.0)
+	player_model.position = Vector3(0, 0.1, -0.2) if motor else Vector3.ZERO
 	if look_idle > 1.5 and absf(speed) > 2:
 		yaw = lerp_angle(yaw, riding.rotation.y + PI, 3 * delta)
 
@@ -391,8 +436,10 @@ func _move_world(delta: float) -> void:
 		car.position += forward * t.speed * delta
 		if absf(car.position.x) > 85:
 			car.position.x = -signf(car.position.x) * 85
+			car.reset_physics_interpolation()
 		if absf(car.position.z) > 85:
 			car.position.z = -signf(car.position.z) * 85
+			car.reset_physics_interpolation()
 	for w in walkers:
 		if w.down > 0:
 			w.down -= delta
@@ -411,5 +458,7 @@ func _move_world(delta: float) -> void:
 
 func _update_camera(delta: float) -> void:
 	var body: Node3D = riding if riding else player
-	rig.position = rig.position.lerp(body.position + Vector3(0, 1.75, 0), 1.0 - exp(-14 * delta))
-	rig.rotation = Vector3(pitch, yaw, 0)
+	rig.position = rig.position.lerp(body.position + Vector3(0, 1.75, 0), 1.0 - exp(-11 * delta))
+	rig.rotation = Vector3(pitch, lerp_angle(rig.rotation.y, yaw, 1.0 - exp(-18 * delta)), 0)
+	var pace: float = absf(riding.get_meta("speed")) if riding else 0.0
+	camera.fov = lerpf(camera.fov, 62.0 + pace * 0.6, 4 * delta)

@@ -240,7 +240,15 @@ func _sky() -> void:
 
 func _ground() -> void:
 	var size := float(HALF * 2 + 16)
-	box(Vector3(size, 1, size), tex("asphalt", Color(0.8, 0.8, 0.82), 0.22, 0.7), Vector3(0, -0.5, 0))
+	var road_mat := StandardMaterial3D.new()
+	road_mat.albedo_texture = load("res://textures/asphalt_albedo.jpg")
+	road_mat.albedo_color = Color(0.75, 0.75, 0.77)
+	road_mat.roughness = 0.85
+	road_mat.uv1_triplanar = true
+	road_mat.uv1_world_triplanar = true
+	road_mat.uv1_scale = Vector3.ONE * 0.22
+	road_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	box(Vector3(size, 1, size), road_mat, Vector3(0, -0.5, 0))
 	box(Vector3(1600, 1, 1600), tex("grass", Color(0.8, 0.9, 0.7), 0.12, 1.0), Vector3(0, -0.6, 0))
 	collider(Vector3(1200, 1, 1200), Vector3(0, -0.5, 0))
 	var white := mat(Color(0.82, 0.82, 0.78))

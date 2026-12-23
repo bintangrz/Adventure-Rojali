@@ -105,10 +105,10 @@ func _capsule_body(radius: float, height: float) -> CharacterBody3D:
 	return body
 
 
-func _person(tint: Color, lod: int) -> Node3D:
+func _person(tint: Color, lod: int, kind := "man") -> Node3D:
 	var person: Node3D = HumanScript.new()
 	add_child(person)
-	person.setup(tint, lod)
+	person.setup(tint, lod, kind)
 	return person
 
 
@@ -155,8 +155,13 @@ func _add_vehicle(kind: String, pos: Vector3, heading: float, color: Color) -> C
 		model.scale = Vector3.ONE * 1.25
 		body.add_child(model)
 	elif kind == "bus":
-		var model: Node3D = load("res://models/bus.glb").instantiate()
-		model.scale = Vector3.ONE * 1.05
+		var bus_path := "res://models/coach_tour_bus.glb" if ResourceLoader.exists("res://models/coach_tour_bus.glb") else "res://models/bus.glb"
+		var model: Node3D = load(bus_path).instantiate()
+		if bus_path.ends_with("coach_tour_bus.glb"):
+			model.scale = Vector3.ONE * 5.8
+			model.position.y = 1.93
+		else:
+			model.scale = Vector3.ONE * 1.05
 		body.add_child(model)
 	elif kind == "truk":
 		var model: Node3D = load("res://models/box_truck.glb").instantiate()
@@ -232,9 +237,11 @@ func _place_walker(walker: Dictionary, around: Vector3) -> void:
 
 
 func _build_people() -> void:
-	var shirts := [Color.WHITE, Color(0.35, 0.6, 1), Color(0.4, 0.9, 0.45), Color(1, 0.65, 0.25), Color(0.8, 0.45, 1)]
-	for i in (16 if Settings.quality == 0 else 32):
-		var model := _person(shirts[i % 5], 3)
+	var shirts := [Color.WHITE, Color(0.35, 0.6, 1), Color(0.4, 0.9, 0.45), Color(1, 0.65, 0.25), Color(0.8, 0.45, 1), Color(1.0, 0.5, 0.7), Color(0.2, 0.7, 0.8)]
+	var kinds := ["man", "woman", "kid", "man", "woman", "man"]
+	for i in (18 if Settings.quality == 0 else 36):
+		var kind: String = kinds[i % kinds.size()]
+		var model := _person(shirts[i % shirts.size()], 3, kind)
 		_no_shadow(model)
 		var walker := {"node": model, "points": [], "next": 0, "down": 0.0}
 		_place_walker(walker, player.position)
@@ -249,10 +256,12 @@ func _no_shadow(person: Node3D) -> void:
 
 ## Penjual, pembeli, dan pengunjung yang diam di tempat.
 func _build_crowd() -> void:
-	var shirts := [Color.WHITE, Color(0.35, 0.6, 1), Color(0.4, 0.9, 0.45), Color(1, 0.65, 0.25), Color(0.8, 0.45, 1), Color(1, 0.4, 0.5)]
+	var shirts := [Color.WHITE, Color(0.35, 0.6, 1), Color(0.4, 0.9, 0.45), Color(1, 0.65, 0.25), Color(0.8, 0.45, 1), Color(1, 0.4, 0.5), Color(0.6, 0.9, 0.9)]
+	var kinds := ["man", "woman", "man", "kid", "woman", "man"]
 	for i in city.crowd.size():
 		var spot: Dictionary = city.crowd[i]
-		var model := _person(shirts[i % 6], 3)
+		var kind: String = kinds[i % kinds.size()]
+		var model := _person(shirts[i % shirts.size()], 3, kind)
 		_no_shadow(model)
 		model.position = spot.pos
 		model.rotation.y = spot.face

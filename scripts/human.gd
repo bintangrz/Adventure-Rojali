@@ -8,8 +8,8 @@ var anim: AnimationPlayer
 var skeleton: Skeleton3D
 
 
-## tint mewarnai baju; lod 0 paling detail.
-func setup(tint: Color, lod: int) -> void:
+## tint mewarnai baju; lod 0 paling detail. kind: "man", "woman", "kid"
+func setup(tint: Color, lod: int, kind := "man") -> void:
 	var model: Node3D = load("res://models/hero.glb").instantiate()
 	add_child(model)
 	skeleton = model.find_children("*", "Skeleton3D", true, false)[0]
@@ -23,6 +23,11 @@ func setup(tint: Color, lod: int) -> void:
 				var copy: StandardMaterial3D = source.duplicate()
 				copy.albedo_color = tint
 				mesh.set_surface_override_material(i, copy)
+	if kind == "kid":
+		model.scale = Vector3.ONE * 0.72
+	elif kind == "woman":
+		model.scale = Vector3(0.92, 0.96, 0.92)
+		_add_hair(Color("#2b1a12"))
 	anim = AnimationPlayer.new()
 	model.add_child(anim)
 	anim.root_node = anim.get_path_to(model)
@@ -124,3 +129,31 @@ func add_peci() -> void:
 	peci.material_override = material
 	peci.position = Vector3(0, 0.185, 0.005)
 	head.add_child(peci)
+
+
+func _add_hair(color: Color) -> void:
+	var head := BoneAttachment3D.new()
+	head.bone_name = "mixamorig_Head"
+	skeleton.add_child(head)
+	var mat_h := StandardMaterial3D.new()
+	mat_h.albedo_color = color
+	mat_h.roughness = 0.9
+	# rambut atas
+	var top := SphereMesh.new()
+	top.radius = 0.12
+	top.height = 0.16
+	top.radial_segments = 10
+	top.rings = 6
+	var hair := MeshInstance3D.new()
+	hair.mesh = top
+	hair.material_override = mat_h
+	hair.position = Vector3(0, 0.16, -0.01)
+	head.add_child(hair)
+	# rambut belakang
+	var back := BoxMesh.new()
+	back.size = Vector3(0.2, 0.28, 0.1)
+	var hair2 := MeshInstance3D.new()
+	hair2.mesh = back
+	hair2.material_override = mat_h
+	hair2.position = Vector3(0, 0.03, -0.08)
+	head.add_child(hair2)

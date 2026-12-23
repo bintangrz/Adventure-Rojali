@@ -967,9 +967,14 @@ func car_model(color: Color, kind := "sedan") -> Node3D:
 	var paint := mat(color, 0.16, 0.5)
 	var glass := mat(Color("#101c28"), 0.05, 0.8)
 	if kind == "bus":
-		if ResourceLoader.exists("res://models/bus.glb"):
-			var model: Node3D = load("res://models/bus.glb").instantiate()
-			model.scale = Vector3.ONE * 1.05
+		var bus_path := "res://models/coach_tour_bus.glb" if ResourceLoader.exists("res://models/coach_tour_bus.glb") else ("res://models/bus.glb" if ResourceLoader.exists("res://models/bus.glb") else "")
+		if bus_path != "":
+			var model: Node3D = load(bus_path).instantiate()
+			if bus_path.ends_with("coach_tour_bus.glb"):
+				model.scale = Vector3.ONE * 5.8
+				model.position.y = 1.93
+			else:
+				model.scale = Vector3.ONE * 1.05
 			car.add_child(model)
 			return car
 		# fallback prosedural

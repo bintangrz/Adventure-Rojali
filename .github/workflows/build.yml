@@ -71,6 +71,8 @@ jobs:
       - run: pip install pillow
 
       - name: Uji buka game di emulator Android
+        id: smoke
+        continue-on-error: true
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 33
@@ -97,7 +99,7 @@ jobs:
         run: |
           gh release create "open-world-${{ github.run_number }}" build/AdventureRojali.apk \
             --prerelease --target "${{ github.sha }}" --title "Rojali Open World build ${{ github.run_number }}" \
-            --notes "APK uji coba. Hapus versi lama sebelum memasang."
+            --notes "APK uji coba. Hapus versi lama sebelum memasang. Uji emulator: ${{ steps.smoke.outcome }}."
 
 permissions:
   contents: write

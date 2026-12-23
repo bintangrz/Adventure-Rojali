@@ -2,23 +2,27 @@ extends Node3D
 ## Kota Indonesia: kampung, ruko, pasar, masjid, SPBU, sawah, sungai, Monas, dan taman.
 ## Semua benda diam digabung per material dan per petak supaya ringan di HP.
 
-## Peta 8x8 petak, baris paling atas = utara.
+## Peta 12x12 petak (lebih luas, nuansa rute BUSSID), baris paling atas = utara.
 ## g gedung, r ruko, m masjid, s sawah, M monas, t taman, k kampung, p pasar, b SPBU, c candi, h hutan, l lapangan
 ## T terminal bus, o gerbang tol
 const LAYOUT := [
-	"hhsskmkh",
-	"TsTkkrkc",
-	"ssrmstsl",
-	"kkrMtssg",
-	"kkkeLggk",
-	"prkkbkgg",
-	"okrlrpkk",
-	"sshkTmsh",
+	"hhssoTsshshk",
+	"kskkprkkrssh",
+	"oThhsskmkhTs",
+	"skTsTkkrkcsh",
+	"krssrmstslpk",
+	"hskkrMtssgrk",
+	"skkkkeLggkks",
+	"TkprkkbkggsT",
+	"hsokrlrpkkso",
+	"krsshkTmshkh",
+	"skskkrspkrok",
+	"hhssTohsshsh",
 ]
 const KINDS := {"g": "gedung", "r": "ruko", "m": "masjid", "s": "sawah", "M": "monas", "t": "taman",
 	"k": "kampung", "p": "pasar", "e": "pecel", "L": "mall", "b": "spbu", "c": "candi", "h": "hutan", "l": "lapangan",
 	"T": "terminal", "o": "tol"}
-const HALF := 160
+const HALF := 240
 const CURB := 0.16
 const SKY_SHADER := """
 shader_type sky;
@@ -59,14 +63,16 @@ func _ready() -> void:
 
 static func centers() -> Array:
 	var result: Array = []
-	for row in 8:
-		for column in 8:
+	for row in 12:
+		for column in 12:
 			result.append(Vector3(column * 40 - HALF + 20, 0, row * 40 - HALF + 20))
 	return result
 
 
 static func kind_at(center: Vector3) -> String:
-	return KINDS[LAYOUT[int((center.z + HALF) / 40)][int((center.x + HALF) / 40)]]
+	var row := clampi(int((center.z + HALF) / 40), 0, 11)
+	var col := clampi(int((center.x + HALF) / 40), 0, 11)
+	return KINDS[LAYOUT[row][col]]
 
 
 # ---------------------------------------------------------------- material dan bentuk
@@ -225,9 +231,10 @@ func _sky() -> void:
 
 
 func _ground() -> void:
-	box(Vector3(336, 1, 336), tex("asphalt", Color(0.8, 0.8, 0.82), 0.22, 0.7), Vector3(0, -0.5, 0))
-	box(Vector3(1000, 1, 1000), tex("grass", Color(0.8, 0.9, 0.7), 0.12, 1.0), Vector3(0, -0.6, 0))
-	collider(Vector3(700, 1, 700), Vector3(0, -0.5, 0))
+	var size := float(HALF * 2 + 16)
+	box(Vector3(size, 1, size), tex("asphalt", Color(0.8, 0.8, 0.82), 0.22, 0.7), Vector3(0, -0.5, 0))
+	box(Vector3(1600, 1, 1600), tex("grass", Color(0.8, 0.9, 0.7), 0.12, 1.0), Vector3(0, -0.6, 0))
+	collider(Vector3(1200, 1, 1200), Vector3(0, -0.5, 0))
 	var white := mat(Color(0.82, 0.82, 0.78))
 	var yellow := mat(Color(0.9, 0.7, 0.1))
 	for road in range(-HALF, HALF + 1, 40):
@@ -830,27 +837,30 @@ func _street_life() -> void:
 	_billboard(Vector3(-92, CURB, -53), PI / 2, "BUS NUSANTARA", Color("#1565c0"))
 	_billboard(Vector3(92, CURB, 53), -PI / 2, "JURUSAN ANTAR KOTA", Color("#2e7d32"))
 	# Halte bus di tepi jalan utama (nuansa BUSSID)
-	for p in [Vector3(14.5, CURB, -60), Vector3(-54.5, CURB, 20), Vector3(54.5, CURB, -100), Vector3(-14.5, CURB, 100)]:
+	for p in [Vector3(14.5, CURB, -60), Vector3(-54.5, CURB, 20), Vector3(54.5, CURB, -100), Vector3(-14.5, CURB, 100),
+			Vector3(134.5, CURB, -20), Vector3(-134.5, CURB, 140), Vector3(94.5, CURB, 180), Vector3(-174.5, CURB, -140)]:
 		_bus_stop(p, PI / 2 if p.x > 0 else -PI / 2)
+	_gapura(Vector3(0, 0, -140), 0.0, "RUTE ANTAR KOTA")
+	_gapura(Vector3(120, 0, 100), PI / 2, "TERMINAL JAYA")
 
 
 ## Latar di luar area main: rumah, pepohonan, sungai, gunung, dan pagar tak terlihat.
 func _edges() -> void:
-	for i in range(-12, 13):
+	for i in range(-18, 19):
 		for side in [-1.0, 1.0]:
 			_house(Vector3(i * 14.0, 0, side * (HALF + 13.0)), 0.0 if side < 0 else PI)
 			_house(Vector3(side * (HALF + 13.0), 0, i * 14.0), PI / 2 if side < 0 else -PI / 2)
 			if i % 2 == 0:
 				_tree(Vector3(i * 14.0 + 7, 0, side * (HALF + 21.0)))
 				_tree(Vector3(side * (HALF + 21.0), 0, i * 14.0 + 7))
-	box(Vector3(1000, 0.05, 14), mat(Color("#4f7f86"), 0.03, 0.6), Vector3(0, -0.07, -HALF - 36))
+	box(Vector3(1400, 0.05, 18), mat(Color("#4f7f86"), 0.03, 0.6), Vector3(0, -0.07, -HALF - 42))
 	var rock := mat(Color("#5d8578"), 1.0)
 	rock.disable_fog = true
-	for m in [[-190, -230, 90, 75], [30, -270, 130, 110], [220, -200, 80, 60], [250, 120, 90, 50], [-250, 90, 100, 65]]:
+	for m in [[-260, -300, 110, 90], [-80, -320, 130, 110], [120, -340, 150, 125], [300, -260, 100, 75], [340, 160, 110, 70], [-320, 140, 120, 80]]:
 		cyl(m[2] * 0.08, m[2], m[3], rock, Vector3(m[0] * 1.6, m[3] / 2.0 - 1, m[1] * 1.6), Vector3.ZERO, 24)
 	for side in [-1, 1]:
-		collider(Vector3(336, 8, 1), Vector3(0, 4, side * (HALF + 7)))
-		collider(Vector3(1, 8, 336), Vector3(side * (HALF + 7), 4, 0))
+		collider(Vector3(HALF * 2 + 20, 8, 1), Vector3(0, 4, side * (HALF + 7)))
+		collider(Vector3(1, 8, HALF * 2 + 20), Vector3(side * (HALF + 7), 4, 0))
 
 
 # ---------------------------------------------------------------- kendaraan (dibuat per unit)

@@ -12,6 +12,7 @@ class Minimap extends Control:
 	var yaw := 0.0
 	var target := Vector3.ZERO
 	var vehicles: Array = []
+	var shops: Array = []
 
 	func update_view(p: Vector3, y: float, t: Vector3, v: Array) -> void:
 		me = p
@@ -41,6 +42,10 @@ class Minimap extends Control:
 						for p in piece:
 							moved.append(c + p)
 						draw_colored_polygon(moved, Color("#34363c"))
+		for s in shops:
+			var at := to_map(s.pos)
+			if at.length() < RADIUS - 8:
+				draw_rect(Rect2(c + at - Vector2(4, 4), Vector2(8, 8)), Color("#ff7043"))
 		for v in vehicles:
 			var p := to_map(v.position)
 			if p.length() < RADIUS - 8:
@@ -86,6 +91,8 @@ var stick_finger := -1
 var look_finger := -1
 var held := {}           # jari -> tombol
 var money_label: Label
+var popup: PanelContainer
+var shops: Array = []
 var mission_label: Label
 var toast_label: Label
 var toast_time := 0.0
@@ -97,7 +104,7 @@ func _ready() -> void:
 	add_child(minimap)
 	joystick = Stick.new()
 	add_child(joystick)
-	for data in [["pukul", "PUKUL", 80.0], ["lari", "GAS / LARI", 62.0], ["lompat", "LOMPAT", 58.0], ["naik", "NAIK", 58.0], ["klakson", "KLAKSON", 48.0], ["musik", "MUSIK", 40.0], ["menu", "MENU", 40.0]]:
+	for data in [["pukul", "PUKUL", 80.0], ["lari", "LARI", 62.0], ["lompat", "LOMPAT", 58.0], ["naik", "NAIK", 58.0], ["klakson", "KLAKSON", 48.0], ["musik", "MUSIK", 40.0], ["menu", "MENU", 40.0]]:
 		var b := Round.new()
 		b.text = data[1]
 		b.radius = data[2]
@@ -143,12 +150,66 @@ func toast(text: String) -> void:
 	toast_time = 3.5
 
 
-func refresh(ride_label: String, money: int, mission: String, speed: int) -> void:
+## Daftar pilihan makanan. choose dipanggil dengan [nama, harga, kenyang].
+func open_menu(title: String, items: Array, choose: Callable) -> void:
+	close_menu()
+	stick = Vector2.ZERO
+	stick_finger = -1
+	joystick.knob = Vector2.ZERO
+	joystick.queue_redraw()
+	popup = PanelContainer.new()
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.07, 0.09, 0.12, 0.95)
+	style.set_corner_radius_all(18)
+	style.set_content_margin_all(18)
+	popup.add_theme_stylebox_override("panel", style)
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 10)
+	popup.add_child(list)
+	var head := Label.new()
+	head.text = title
+	head.add_theme_font_size_override("font_size", 30)
+	head.add_theme_color_override("font_color", Color("#ffd54f"))
+	list.add_child(head)
+	var options: Array = []
+	for item in items:
+		options.append(["%s  -  Rp%d" % [item[0], item[1]], func(): choose.call(item)])
+	options.append(["Tutup", func(): pass])
+	for option in options:
+		var button := Button.new()
+		button.text = option[0]
+		button.custom_minimum_size = Vector2(460, 62)
+		button.add_theme_font_size_override("font_size", 26)
+		button.focus_mode = Control.FOCUS_NONE
+		var act: Callable = option[1]
+		button.pressed.connect(func():
+			close_menu()
+			act.call())
+		list.add_child(button)
+	add_child(popup)
+	popup.reset_size()
+	popup.position = (get_viewport().get_visible_rect().size - popup.size) / 2
+
+
+func close_menu() -> void:
+	if popup:
+		popup.queue_free()
+		popup = null
+
+
+func refresh(ride_label: String, riding: bool, money: int, fullness: int, mission: String, speed: int) -> void:
+	buttons.klakson.visible = riding
+	buttons.pukul.visible = not riding
+	buttons.lompat.visible = not riding
+	var go := "GAS" if riding else "LARI"
+	if buttons.lari.text != go:
+		buttons.lari.text = go
+		buttons.lari.queue_redraw()
 	buttons.naik.visible = ride_label != ""
 	if buttons.naik.text != ride_label:
 		buttons.naik.text = ride_label
 		buttons.naik.queue_redraw()
-	money_label.text = "Rp%d" % money + ("    %d km/jam" % speed if speed > 0 else "")
+	money_label.text = "Rp%d   Kenyang %d%%" % [money, fullness] + ("    %d km/jam" % speed if speed > 0 else "")
 	mission_label.text = mission
 
 
@@ -171,6 +232,8 @@ func _input(event: InputEvent) -> void:
 
 
 func _press(finger: int, at: Vector2) -> void:
+	if popup:
+		return
 	for id in buttons:
 		var b: Round = buttons[id]
 		if b.visible and at.distance_to(b.position) <= b.radius + 8:

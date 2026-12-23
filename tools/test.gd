@@ -39,6 +39,7 @@ func run() -> void:
 		await frames(20)
 		check("turun " + v.get_meta("kind"), game.riding == null and game.player.position.y < 1.5)
 	# Misi ojek lalu copet.
+	var start_money: int = game.money
 	var motor = game.vehicles[0]
 	game.player.position = motor.position + Vector3(1.6, 0.2, 0)
 	await frames(5)
@@ -48,13 +49,36 @@ func run() -> void:
 	check("penumpang dijemput", game.mission.step == 1)
 	motor.position = game.mission.target
 	await frames(3)
-	check("ojek dibayar", game.money == 25000 and game.mission.type == "copet")
+	check("ojek dibayar", game.money == start_money + 25000 and game.mission.type == "copet")
 	game._on_action("naik")
 	await frames(20)
 	game.player.position = game.mission.target + Vector3(0, 0.1, -1.2)
 	game.player_model.rotation.y = 0
 	await frames(3)
 	game._on_action("pukul")
-	check("copet tertangkap", game.money == 75000 and game.mission.type == "ojek")
+	check("copet tertangkap", game.money == start_money + 75000 and game.mission.type == "ojek")
+	# Tombol menyesuaikan situasi.
+	await frames(3)
+	check("klakson tersembunyi saat jalan kaki", not game.hud.buttons.klakson.visible)
+	# Masuk mall lewat pintu barat.
+	game.player.position = Vector3(2, 0.2, 20)
+	game.yaw = 0.0
+	game.look_idle = 0.0
+	for i in 200:
+		game.look_idle = 0.0
+		game.hud.stick = Vector2(1, 0)
+		await physics_frame
+	game.hud.stick = Vector2.ZERO
+	check("bisa masuk mall", game.player.position.x > 9)
+	check("ada 5 tempat makan", game.city.shops.size() == 5)
+	for shop in game.city.shops:
+		game.money = 100000
+		game.fullness = 10
+		game.player.position = shop.pos + Vector3(0, 0.1, 0)
+		await frames(5)
+		check("tombol BELI di " + shop.name, game.hud.buttons.naik.text == "BELI")
+		game._buy(shop.menu[0], shop)
+		await frames(260)
+		check("makan di " + shop.name, game.money == 100000 - shop.menu[0][1] and game.fullness > 20 and game.eating <= 0)
 	print("Gagal: ", failures)
 	quit(1 if failures else 0)

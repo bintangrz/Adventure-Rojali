@@ -9,13 +9,13 @@ const LAYOUT := [
 	"hsskkrkc",
 	"ssrmstsl",
 	"kkrMtssg",
-	"kkkprggk",
+	"kkkeLggk",
 	"prkkbkgg",
 	"skrlrpkk",
 	"sshkkmsh",
 ]
 const KINDS := {"g": "gedung", "r": "ruko", "m": "masjid", "s": "sawah", "M": "monas", "t": "taman",
-	"k": "kampung", "p": "pasar", "b": "spbu", "c": "candi", "h": "hutan", "l": "lapangan"}
+	"k": "kampung", "p": "pasar", "e": "pecel", "L": "mall", "b": "spbu", "c": "candi", "h": "hutan", "l": "lapangan"}
 const HALF := 160
 const CURB := 0.16
 const SKY_SHADER := """
@@ -40,6 +40,8 @@ void sky() {
 var rng := RandomNumberGenerator.new()
 var cache := {}
 var batches := {}     # [material, petak] -> SurfaceTool
+var shops: Array = []   # {pos, name, seat, face, table, menu: [[nama, harga, kenyang]]}
+var crowd: Array = []   # {pos, face, pose}: orang diam di suatu tempat
 
 
 func _ready() -> void:
@@ -266,6 +268,8 @@ func _block(center: Vector3, kind: String) -> void:
 		"monas": _monas(center)
 		"taman": _park(center)
 		"candi": _temple(center)
+		"pecel": _pecel_lele(center)
+		"mall": _mall(center)
 		"hutan": _forest(center)
 		"lapangan": _field(center)
 
@@ -389,7 +393,11 @@ func _market(c: Vector3) -> void:
 	var names := ["SAYUR SEGAR", "BUAH MANIS", "BAKSO MANG UJANG", "ES CENDOL", "SATE MADURA", "GORENGAN", "SOTO AYAM", "BUMBU DAPUR", "IKAN ASIN"]
 	var colors := [Color("#c62828"), Color("#1565c0"), Color("#2e7d32"), Color("#ef6c00")]
 	for i in 9:
-		_stall(c + Vector3(-9 + (i % 3) * 9, CURB, -9 + (i / 3) * 9), names[i], colors[i % 4])
+		var at := c + Vector3(-9 + (i % 3) * 9, CURB, -9 + (i / 3) * 9)
+		_stall(at, names[i], colors[i % 4])
+		crowd.append({"pos": at + Vector3(0, 0, -1.5), "face": 0.0, "pose": "idle"})
+		if i % 2 == 0:
+			crowd.append({"pos": at + Vector3(0.6, 0, 1.8), "face": PI, "pose": "idle"})
 
 
 func _mosque(c: Vector3) -> void:
@@ -527,6 +535,111 @@ func _field(c: Vector3) -> void:
 	sign_board("LAPANGAN MERDEKA", c + Vector3(0, 3.2, -13.0), 0, 8.0, Color("#b71c1c"))
 
 
+# ---------------------------------------------------------------- tempat makan
+
+## Meja dengan dua bangku.
+func _table(pos: Vector3, top: Material) -> void:
+	solid(Vector3(1.3, 0.08, 0.8), top, pos + Vector3(0, 0.92, 0))
+	box(Vector3(0.12, 0.9, 0.12), mat(Color("#3b3f45"), 0.4, 0.6), pos + Vector3(0, 0.45, 0))
+	for dz in [-0.75, 0.75]:
+		box(Vector3(0.45, 0.1, 0.45), mat(Color("#c62828"), 0.4), pos + Vector3(0, 0.66, dz))
+		cyl(0.06, 0.16, 0.62, mat(Color("#c62828"), 0.4), pos + Vector3(0, 0.33, dz))
+
+
+## Tempat jualan: meja kasir, penjual, papan nama, dan satu kursi untuk pemain.
+func _shop(title: String, front: Vector3, toward: Vector3, table: Vector3, menu: Array) -> void:
+	shops.append({"name": title, "pos": front + toward * 1.2, "seat": table + Vector3(0, 0, 0.75),
+		"face": PI, "table": table, "menu": menu})
+	crowd.append({"pos": front - toward * 0.9, "face": atan2(toward.x, toward.z), "pose": "idle"})
+
+
+func _pecel_lele(c: Vector3) -> void:
+	var cloth := mat(Color("#1b7a3d"), 0.8)
+	var steel := mat(Color("#b8bec6"), 0.25, 0.8)
+	for side in [-1.0, 1.0]:
+		var base := c + Vector3(side * 7.0, CURB, 0)
+		for dx in [-5.0, 5.0]:
+			for dz in [-4.0, 4.0]:
+				box(Vector3(0.12, 3.4, 0.12), steel, base + Vector3(dx, 1.7, dz))
+		roof(Vector3(10.8, 1.2, 9.0), cloth, base + Vector3(0, 4.0, 0))
+		# Spanduk khas warung tenda.
+		box(Vector3(10.2, 1.1, 0.06), mat(Color("#f5f1dc")), base + Vector3(0, 2.85, -4.0))
+		sign_board("PECEL LELE LAMONGAN", base + Vector3(0, 2.85, 4.05), 0, 9.6, Color("#1b5e20"), Color("#ffeb3b"))
+		sign_board("AYAM - BEBEK - LELE", base + Vector3(0, 2.85, -3.94), 0, 8.0, Color("#b71c1c"))
+		solid(Vector3(4.0, 1.05, 1.0), tex("wood", Color(0.8, 0.55, 0.35), 0.8), base + Vector3(0, 0.52, -2.6))
+		box(Vector3(4.0, 0.5, 0.05), mat(Color("#9fd4e8"), 0.05, 0.4), base + Vector3(0, 1.32, -2.12))
+		cyl(0.4, 0.3, 0.16, mat(Color("#22262b"), 0.3, 0.7), base + Vector3(-1.2, 1.14, -2.7))
+		for i in 5:
+			ball(0.13, mat(Color("#a0621f"), 0.5), base + Vector3(0.2 + i * 0.28, 1.14, -2.4), 0.45)
+		for dx in [-2.8, 2.8]:
+			for dz in [0.0, 2.6]:
+				_table(base + Vector3(dx, 0, dz), tex("wood"))
+				if dz > 0:
+					crowd.append({"pos": base + Vector3(dx, 0, dz - 0.75), "face": 0.0, "pose": "sit"})
+		_shop("Pecel Lele Lamongan", base + Vector3(0, 0, -2.0), Vector3(0, 0, 1), base + Vector3(-2.8, 0, 0),
+			[["Pecel lele + nasi", 18000, 55], ["Ayam goreng + nasi", 22000, 65], ["Bebek goreng", 30000, 80], ["Es teh manis", 5000, 12]])
+	_banana(c + Vector3(0, 0, -12))
+
+
+## Mall: lantai dasar bisa dimasuki lewat pintu barat dan selatan.
+func _mall(c: Vector3) -> void:
+	var wall := tex("plaster", Color("#efe6d8"), 0.35)
+	var trim := mat(Color("#b08d57"), 0.3, 0.7)
+	var floor_material := tex("stone", Color(1.05, 1.0, 0.95), 0.6, 0.15)
+	var half := 13.0
+	box(Vector3(half * 2, 0.04, half * 2), floor_material, c + Vector3(0, CURB + 0.02, 0))
+	# Dinding timur dan utara utuh; barat dan selatan berpintu.
+	solid(Vector3(0.4, 7, half * 2), wall, c + Vector3(half, 3.5, 0))
+	solid(Vector3(half * 2, 7, 0.4), wall, c + Vector3(0, 3.5, -half))
+	for s in [-8.25, 8.25]:
+		solid(Vector3(0.4, 7, 9.5), wall, c + Vector3(-half, 3.5, s))
+		solid(Vector3(9.5, 7, 0.4), wall, c + Vector3(s, 3.5, half))
+	box(Vector3(0.4, 3.2, 7), wall, c + Vector3(-half, 5.4, 0))
+	box(Vector3(7, 3.2, 0.4), wall, c + Vector3(0, 5.4, half))
+	for s in [-3.6, 3.6]:
+		box(Vector3(0.55, 3.8, 0.3), trim, c + Vector3(-half, 1.9, s))
+		box(Vector3(0.3, 3.8, 0.55), trim, c + Vector3(s, 1.9, half))
+	sign_board("ROJALI MALL", c + Vector3(-half - 0.3, 4.6, 0), -PI / 2, 9.0, Color("#4a148c"), Color("#ffd54f"))
+	sign_board("ROJALI MALL", c + Vector3(0, 4.6, half + 0.3), 0, 9.0, Color("#4a148c"), Color("#ffd54f"))
+	# Plafon dengan lampu, lalu lantai atas berkaca.
+	collider(Vector3(half * 2, 0.4, half * 2), c + Vector3(0, 7.2, 0))
+	box(Vector3(half * 2 + 0.4, 0.4, half * 2 + 0.4), wall, c + Vector3(0, 7.2, 0))
+	var lamp := mat(Color("#fffaf0"))
+	lamp.emission_enabled = true
+	lamp.emission = Color("#fff2d0")
+	for x in [-8, 0, 8]:
+		for z in [-8, 0, 8]:
+			box(Vector3(2.2, 0.05, 2.2), lamp, c + Vector3(x, 6.97, z))
+	box(Vector3(half * 2 - 1, 7, half * 2 - 1), mat(Color("#1d3f5c"), 0.06, 0.75), c + Vector3(0, 10.9, 0))
+	for y in [7.6, 10.9, 14.4]:
+		box(Vector3(half * 2, 0.5, half * 2), trim, c + Vector3(0, y, 0))
+	for x in [-6.5, 6.5]:
+		for z in [-6.5, 6.5]:
+			solid(Vector3(0.7, 7, 0.7), trim, c + Vector3(x, 3.5, z))
+	# Gerai makanan di sisi utara dan timur.
+	var stalls := [
+		["AYAM GEPREK", -8.0, Color("#c62828"), [["Ayam geprek", 20000, 60], ["Geprek keju", 27000, 70]]],
+		["BAKSO & MIE", 0.0, Color("#e65100"), [["Bakso urat", 17000, 50], ["Mie ayam", 15000, 45]]],
+		["KOPI SUSU", 8.0, Color("#4e342e"), [["Es kopi susu", 16000, 15], ["Roti bakar", 14000, 30]]],
+	]
+	for data in stalls:
+		var at := c + Vector3(data[1], CURB, -10.4)
+		solid(Vector3(5.6, 1.1, 0.9), mat(data[2], 0.3), at + Vector3(0, 0.55, 0))
+		box(Vector3(5.8, 0.1, 1.1), floor_material, at + Vector3(0, 1.15, 0))
+		sign_board(data[0], c + Vector3(data[1], 3.3, -12.7), 0, 5.6, data[2])
+		var table := c + Vector3(data[1] * 0.55, CURB, -5.0)
+		_table(table, floor_material)
+		_shop(data[0].capitalize(), at, Vector3(0, 0, 1), table, data[3])
+		crowd.append({"pos": table + Vector3(0, 0, -0.75), "face": 0.0, "pose": "sit"})
+	# Toko pakaian dan elektronik di sisi timur.
+	for data in [["TOKO BAJU", -3.0, Color("#ad1457")], ["ELEKTRONIK", 6.0, Color("#1565c0")]]:
+		sign_board(data[0], c + Vector3(half - 0.3, 3.3, data[1]), -PI / 2, 6.0, data[2])
+		for i in 5:
+			box(Vector3(0.6, 1.2, 1.0), mat(Color.from_hsv(rng.randf(), 0.55, 0.85)), c + Vector3(half - 0.9, 1.0, data[1] - 2.4 + i * 1.2))
+	for p in [Vector3(-9, 0, 2), Vector3(-4, 0, 6), Vector3(3, 0, 3), Vector3(7, 0, 8), Vector3(1, 0, -1), Vector3(-7, 0, 10)]:
+		crowd.append({"pos": c + p + Vector3(0, CURB, 0), "face": rng.randf() * TAU, "pose": "idle"})
+
+
 # ---------------------------------------------------------------- tanaman dan suasana jalan
 
 func _palm(pos: Vector3) -> void:
@@ -611,7 +724,7 @@ func _street_life() -> void:
 			if kind not in ["masjid", "monas"]:
 				_palm(c + Vector3(i, 0, 14.0))
 			_lamp(c + Vector3(14.3, 0, i), Vector3(1, 0, 0))
-		for i in [-12.0, 0.0, 12.0]:
+		for i in ([-12.0, 12.0] if kind == "mall" else [-12.0, 0.0, 12.0]):
 			_pole(c + Vector3(-14.4, 0, i))
 		# Kabel listrik semrawut khas kampung.
 		for k in 4:

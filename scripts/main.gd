@@ -26,6 +26,11 @@ var traffic: Array = []
 var walkers: Array = []
 var busy := 0.0              # sisa waktu animasi pukul
 var money := 0
+var fullness := 80.0
+var eating := 0.0
+var meal := []
+var plate: Node3D
+var people_still: Array = []
 var mission := {}            # type, step, target
 var marker: Node3D
 var message_timer := 0.0
@@ -43,6 +48,7 @@ func _ready() -> void:
 	_build_player()
 	_build_vehicles()
 	_build_people()
+	_build_crowd()
 	_build_marker()
 	hud = HudScript.new()
 	add_child(hud)
@@ -54,6 +60,7 @@ func _ready() -> void:
 		pitch = clampf(pitch - relative.y * 0.004, -0.9, 0.15)
 		look_idle = 0.0)
 	money = Settings.money
+	hud.minimap.shops = city.shops
 	_apply_quality()
 	_new_mission("ojek")
 	hud.toast("Halo Rojali! Ikuti titik kuning di peta.")
@@ -161,7 +168,7 @@ func _build_vehicles() -> void:
 	_add_vehicle("mobil", Vector3(-43, 0.05, 30), 0, Color("#1565c0"))
 	# Lalu lintas: berjalan lurus, lalu muncul lagi di sekitar pemain.
 	var colors := [Color("#eceff1"), Color("#1e88e5"), Color("#2e7d32"), Color("#37474f")]
-	for i in 12:
+	for i in 18:
 		var along_z := i % 2 == 0
 		var road := float([-40, 0, 40][int(i / 2) % 3])
 		var direction := 1.0 if i % 4 < 2 else -1.0
@@ -193,12 +200,38 @@ func _place_walker(walker: Dictionary, around: Vector3) -> void:
 
 func _build_people() -> void:
 	var shirts := [Color.WHITE, Color(0.35, 0.6, 1), Color(0.4, 0.9, 0.45), Color(1, 0.65, 0.25), Color(0.8, 0.45, 1)]
-	for i in 12:
-		var model := _person(shirts[i % 5], 2)
+	for i in (16 if Settings.quality == 0 else 32):
+		var model := _person(shirts[i % 5], 3)
+		_no_shadow(model)
 		var walker := {"node": model, "points": [], "next": 0, "down": 0.0}
 		_place_walker(walker, player.position)
 		model.play("walk")
 		walkers.append(walker)
+
+
+func _no_shadow(person: Node3D) -> void:
+	for mesh in person.find_children("*", "MeshInstance3D", true, false):
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Penjual, pembeli, dan pengunjung yang diam di tempat.
+func _build_crowd() -> void:
+	var shirts := [Color.WHITE, Color(0.35, 0.6, 1), Color(0.4, 0.9, 0.45), Color(1, 0.65, 0.25), Color(0.8, 0.45, 1), Color(1, 0.4, 0.5)]
+	for i in city.crowd.size():
+		var spot: Dictionary = city.crowd[i]
+		var model := _person(shirts[i % 6], 3)
+		_no_shadow(model)
+		model.position = spot.pos
+		model.rotation.y = spot.face
+		model.play(spot.pose)
+		people_still.append(model)
+
+
+## Orang yang jauh disembunyikan dan animasinya dihentikan supaya HP tidak berat.
+func _save_power(person: Node3D, from: Vector3) -> void:
+	var distance := person.position.distance_to(from)
+	person.visible = distance < 80
+	person.anim.active = distance < 45
 
 
 func _build_marker() -> void:
@@ -297,7 +330,64 @@ func _nearest_vehicle() -> CharacterBody3D:
 	return found
 
 
+func _nearest_shop() -> Dictionary:
+	var best := 2.6
+	var found := {}
+	for shop in city.shops:
+		var d := Vector2(shop.pos.x - player.position.x, shop.pos.z - player.position.z).length()
+		if d < best:
+			best = d
+			found = shop
+	return found
+
+
+func _buy(item: Array, shop: Dictionary) -> void:
+	if money < item[1]:
+		hud.toast("Uang kurang. Selesaikan misi dulu.")
+		return
+	money -= item[1]
+	meal = item
+	eating = 4.0
+	sound.play("coin", -6)
+	player.velocity = Vector3.ZERO
+	player.get_child(0).disabled = true
+	player.position = shop.seat
+	player.reset_physics_interpolation()
+	player_model.rotation.y = shop.face
+	player_model.play("sit")
+	yaw = 0.9
+	plate = Node3D.new()
+	add_child(plate)
+	plate.position = shop.table + Vector3(0, 0.99, 0.15)
+	for data in [[0.24, 0.03, Color.WHITE, Vector3.ZERO], [0.1, 0.09, Color("#fdf6e3"), Vector3(-0.07, 0.04, 0)], [0.08, 0.07, Color("#a0621f"), Vector3(0.09, 0.04, 0.03)]]:
+		var part := MeshInstance3D.new()
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = data[0] * 0.7 if data[1] > 0.05 else data[0]
+		mesh.bottom_radius = data[0]
+		mesh.height = data[1]
+		part.mesh = mesh
+		part.material_override = city.mat(data[2])
+		part.position = data[3]
+		plate.add_child(part)
+	hud.toast("Selamat makan...")
+
+
+func _eat(delta: float) -> void:
+	eating -= delta
+	if eating > 0:
+		return
+	fullness = minf(fullness + meal[2], 100)
+	hud.toast("Kenyang! %s enak sekali." % meal[0])
+	plate.queue_free()
+	player.get_child(0).disabled = false
+	player.position += Vector3(0.9, 0, 0)
+	player.reset_physics_interpolation()
+	player_model.play("idle")
+
+
 func _on_action(id: String) -> void:
+	if eating > 0 and id != "menu" and id != "musik":
+		return
 	if id == "menu":
 		_back_to_menu()
 	elif id == "klakson":
@@ -307,9 +397,12 @@ func _on_action(id: String) -> void:
 	elif id == "naik":
 		if riding:
 			_dismount()
-		else:
+		elif eating <= 0:
+			var shop := _nearest_shop()
 			var v := _nearest_vehicle()
-			if v:
+			if not shop.is_empty():
+				hud.open_menu(shop.name, shop.menu, _buy.bind(shop))
+			elif v:
 				_mount(v)
 	elif id == "lompat" and riding == null and player.is_on_floor():
 		player.velocity.y = 6.0
@@ -389,7 +482,10 @@ func _physics_process(delta: float) -> void:
 	message_timer -= delta
 	look_idle += delta
 
-	if riding:
+	fullness = maxf(fullness - delta * 0.25, 0)
+	if eating > 0:
+		_eat(delta)
+	elif riding:
 		_drive(stick, delta)
 	else:
 		_walk(stick, delta)
@@ -399,14 +495,18 @@ func _physics_process(delta: float) -> void:
 
 	var near := _nearest_vehicle() if riding == null else null
 	var label := "TURUN" if riding else ("NAIK" if near else "")
+	if riding == null and eating <= 0 and not _nearest_shop().is_empty():
+		label = "BELI"
+	elif eating > 0:
+		label = ""
 	var speed: float = absf(riding.get_meta("speed")) * 3.6 if riding else 0.0
-	hud.refresh(label, money, _mission_text(), int(speed))
+	hud.refresh(label, riding != null, money, int(fullness), _mission_text(), int(speed))
 	hud.minimap.update_view(riding.position if riding else player.position, yaw, mission.target, vehicles)
 
 
 func _walk(stick: Vector2, delta: float) -> void:
 	var direction := Vector3(stick.x, 0, stick.y).rotated(Vector3.UP, yaw)
-	var fast: bool = hud.running or Input.is_key_pressed(KEY_SHIFT)
+	var fast: bool = (hud.running or Input.is_key_pressed(KEY_SHIFT)) and fullness > 0
 	var speed := RUN if fast else WALK
 	if busy > 0:
 		speed = 0.0
@@ -495,7 +595,10 @@ func _move_world(delta: float) -> void:
 				start = -way * 164
 			car.position = Vector3(road + t.lane, 0, start) if t.along_z else Vector3(start, 0, road + t.lane)
 			car.reset_physics_interpolation()
+	for person in people_still:
+		_save_power(person, me.position)
 	for w in walkers:
+		_save_power(w.node, me.position)
 		if w.down > 0:
 			w.down -= delta
 			if w.down <= 0:

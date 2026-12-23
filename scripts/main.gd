@@ -139,7 +139,14 @@ func _add_vehicle(kind: String, pos: Vector3, heading: float, color: Color) -> C
 	var body := CharacterBody3D.new()
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(0.9, 1.0, 2.1) if kind == "motor" else Vector3(2.0, 1.1, 4.4)
+	if kind == "motor":
+		box.size = Vector3(0.9, 1.0, 2.1)
+	elif kind == "bus":
+		box.size = Vector3(2.6, 2.2, 10.5)
+	elif kind == "truk":
+		box.size = Vector3(2.4, 1.8, 8.8)
+	else:
+		box.size = Vector3(2.0, 1.1, 4.4)
 	shape.shape = box
 	shape.position.y = box.size.y / 2 + 0.05
 	body.add_child(shape)
@@ -148,7 +155,12 @@ func _add_vehicle(kind: String, pos: Vector3, heading: float, color: Color) -> C
 		model.scale = Vector3.ONE * 1.25
 		body.add_child(model)
 	else:
-		body.add_child(city.car_model(color))
+		var model_kind := "sedan"
+		if kind == "bus":
+			model_kind = "bus"
+		elif kind == "truk":
+			model_kind = "truk"
+		body.add_child(city.car_model(color, model_kind))
 	body.position = pos
 	body.rotation.y = heading
 	body.set_meta("kind", kind)
@@ -166,19 +178,34 @@ func _build_vehicles() -> void:
 	_add_vehicle("mobil", Vector3(123, 0.05, -70), 0, Color("#f9a825"))
 	_add_vehicle("mobil", Vector3(-117, 0.05, -100), PI, Color("#6a1b9a"))
 	_add_vehicle("mobil", Vector3(-43, 0.05, 30), 0, Color("#1565c0"))
+	# Kendaraan khas BUSSID: bus dan truk bisa dinaiki
+	_add_vehicle("bus", Vector3(-120, 0.05, -120), PI / 2, Color("#1e88e5"))
+	_add_vehicle("bus", Vector3(80, 0.05, 120), 0, Color("#2e7d32"))
+	_add_vehicle("truk", Vector3(-80, 0.05, 60), PI, Color("#f57c00"))
+	_add_vehicle("truk", Vector3(120, 0.05, -20), -PI / 2, Color("#8d5a36"))
 	# Lalu lintas: berjalan lurus, lalu muncul lagi di sekitar pemain.
-	var colors := [Color("#eceff1"), Color("#1e88e5"), Color("#2e7d32"), Color("#37474f")]
-	for i in 18:
+	var colors := [Color("#eceff1"), Color("#1e88e5"), Color("#2e7d32"), Color("#37474f"), Color("#f9a825"), Color("#c62828")]
+	for i in 22:
 		var along_z := i % 2 == 0
 		var road := float([-40, 0, 40][int(i / 2) % 3])
 		var direction := 1.0 if i % 4 < 2 else -1.0
-		var car: Node3D = city.car_model(colors[i % 4], "angkot" if i % 4 in [1, 2] else "sedan")
+		var vkind := "sedan"
+		if i % 6 == 1:
+			vkind = "angkot"
+		elif i % 6 == 4:
+			vkind = "bus"
+		elif i % 6 == 5:
+			vkind = "truk"
+		var car: Node3D = city.car_model(colors[i % colors.size()], vkind)
 		add_child(car)
-		var offset := rng.randf_range(-100, 100)
+		var offset := rng.randf_range(-120, 120)
 		var lane := 2.6 * direction
 		car.position = Vector3(road - lane, 0, offset) if along_z else Vector3(offset, 0, road + lane)
 		car.rotation.y = (0.0 if direction > 0 else PI) if along_z else direction * PI / 2
-		traffic.append({"node": car, "speed": rng.randf_range(6, 10), "along_z": along_z, "lane": -lane if along_z else lane})
+		var spd := rng.randf_range(6, 10)
+		if vkind == "bus" or vkind == "truk":
+			spd = rng.randf_range(4.5, 7.5)
+		traffic.append({"node": car, "speed": spd, "along_z": along_z, "lane": -lane if along_z else lane})
 
 
 ## Titik keliling trotoar sebuah petak.
@@ -391,7 +418,13 @@ func _on_action(id: String) -> void:
 	if id == "menu":
 		_back_to_menu()
 	elif id == "klakson":
-		sound.play("horn", -5, 1.25 if riding and riding.get_meta("kind") == "motor" else 1.0)
+		var pitch := 1.0
+		if riding:
+			if riding.get_meta("kind") == "motor":
+				pitch = 1.25
+			elif riding.get_meta("kind") in ["bus", "truk"]:
+				pitch = 0.72
+		sound.play("horn", -5, pitch)
 	elif id == "musik":
 		hud.toast("Musik " + ("nyala" if sound.toggle_music() else "mati"))
 	elif id == "naik":
@@ -441,8 +474,9 @@ func _mount(v: CharacterBody3D) -> void:
 	player.get_child(0).disabled = true
 	player.velocity = Vector3.ZERO
 	arm.add_excluded_object(v.get_rid())
-	arm.spring_length = 6.5
-	player_model.visible = v.get_meta("kind") == "motor"
+	var kind: String = v.get_meta("kind")
+	arm.spring_length = 8.5 if kind in ["bus", "truk"] else 6.5
+	player_model.visible = kind == "motor"
 	player_model.play("sit")
 	yaw = v.rotation.y + PI
 	steer = 0.0
@@ -452,11 +486,12 @@ func _mount(v: CharacterBody3D) -> void:
 func _dismount() -> void:
 	var side := riding.global_basis.x.normalized()
 	var space := get_world_3d().direct_space_state
-	var spot := riding.position + side * 1.8
+	var offset := 2.8 if riding.get_meta("kind") in ["bus", "truk"] else 1.8
+	var spot := riding.position + side * offset
 	var query := PhysicsRayQueryParameters3D.create(riding.position + Vector3.UP, spot + Vector3.UP)
 	query.exclude = [riding.get_rid()]
 	if space.intersect_ray(query):
-		spot = riding.position - side * 1.8
+		spot = riding.position - side * offset
 	var riding_heading := riding.rotation.y
 	riding.set_meta("speed", 0.0)
 	riding.get_child(1).rotation.z = 0.0
@@ -543,11 +578,21 @@ func _walk(stick: Vector2, delta: float) -> void:
 
 
 func _drive(stick: Vector2, delta: float) -> void:
-	var top: float = 24.0 if riding.get_meta("kind") == "mobil" else 20.0
+	var kind: String = riding.get_meta("kind")
+	var top := 20.0
+	var accel := 20.0
+	if kind == "mobil":
+		top = 24.0
+	elif kind == "bus":
+		top = 18.0
+		accel = 10.0
+	elif kind == "truk":
+		top = 16.0
+		accel = 9.0
 	if not hud.running:
 		top *= 0.65
 	var speed: float = riding.get_meta("speed")
-	speed = move_toward(speed, -stick.y * top, (20.0 if absf(stick.y) > 0.1 else 8.0) * delta)
+	speed = move_toward(speed, -stick.y * top, (accel if absf(stick.y) > 0.1 else 8.0) * delta)
 	var turn := clampf(speed / 6.0, -1.0, 1.0)
 	steer = move_toward(steer, stick.x, 4.5 * delta)
 	riding.rotation.y -= steer * turn * 1.9 * delta

@@ -4,18 +4,20 @@ extends Node3D
 
 ## Peta 8x8 petak, baris paling atas = utara.
 ## g gedung, r ruko, m masjid, s sawah, M monas, t taman, k kampung, p pasar, b SPBU, c candi, h hutan, l lapangan
+## T terminal bus, o gerbang tol
 const LAYOUT := [
 	"hhsskmkh",
-	"hsskkrkc",
+	"TsTkkrkc",
 	"ssrmstsl",
 	"kkrMtssg",
 	"kkkeLggk",
 	"prkkbkgg",
-	"skrlrpkk",
-	"sshkkmsh",
+	"okrlrpkk",
+	"sshkTmsh",
 ]
 const KINDS := {"g": "gedung", "r": "ruko", "m": "masjid", "s": "sawah", "M": "monas", "t": "taman",
-	"k": "kampung", "p": "pasar", "e": "pecel", "L": "mall", "b": "spbu", "c": "candi", "h": "hutan", "l": "lapangan"}
+	"k": "kampung", "p": "pasar", "e": "pecel", "L": "mall", "b": "spbu", "c": "candi", "h": "hutan", "l": "lapangan",
+	"T": "terminal", "o": "tol"}
 const HALF := 160
 const CURB := 0.16
 const SKY_SHADER := """
@@ -248,8 +250,10 @@ func _block(center: Vector3, kind: String) -> void:
 	var floor_material: Material = tex("paving", Color(0.85, 0.72, 0.64), 0.5)
 	if kind in ["taman", "sawah", "hutan", "lapangan", "candi"]:
 		floor_material = tex("grass", Color(0.85, 1.0, 0.7), 0.25, 1.0)
-	elif kind == "kampung":
+	elif kind in ["kampung", "terminal"]:
 		floor_material = tex("concrete", Color(0.85, 0.82, 0.76), 0.35)
+	elif kind == "tol":
+		floor_material = tex("asphalt", Color(0.75, 0.75, 0.77), 0.22, 0.7)
 	box(Vector3(30, CURB, 30), floor_material, center + Vector3(0, CURB / 2, 0))
 	# Kanstin hitam putih.
 	for i in range(-14, 15, 2):
@@ -272,6 +276,8 @@ func _block(center: Vector3, kind: String) -> void:
 		"mall": _mall(center)
 		"hutan": _forest(center)
 		"lapangan": _field(center)
+		"terminal": _terminal(center)
+		"tol": _toll(center)
 
 
 # ---------------------------------------------------------------- kawasan
@@ -535,6 +541,92 @@ func _field(c: Vector3) -> void:
 	sign_board("LAPANGAN MERDEKA", c + Vector3(0, 3.2, -13.0), 0, 8.0, Color("#b71c1c"))
 
 
+func _bus_stop(pos: Vector3, turn: float) -> void:
+	var b := Basis(Vector3.UP, turn)
+	var metal := mat(Color("#4a5560"), 0.35, 0.6)
+	var roof_mat := mat(Color("#1565c0"), 0.5)
+	for dx in [-1.6, 1.6]:
+		for dz in [-0.9, 0.9]:
+			box(Vector3(0.1, 2.4, 0.1), metal, pos + b * Vector3(dx, 1.2, dz))
+	box(Vector3(3.8, 0.1, 2.2), roof_mat, pos + Vector3(0, 2.5, 0), Vector3(0, turn, 0))
+	box(Vector3(3.8, 0.12, 0.2), mat(Color("#ffd54f")), pos + b * Vector3(0, 2.55, 1.0), Vector3(0, turn, 0))
+	# panel belakang dan bangku
+	box(Vector3(3.2, 1.2, 0.06), mat(Color("#d7e8f5"), 0.2, 0.2), pos + b * Vector3(0, 1.2, -0.85), Vector3(0, turn, 0))
+	solid(Vector3(2.6, 0.08, 0.5), tex("wood"), pos + b * Vector3(0, 0.55, -0.35))
+	sign_board("HALTE BUS", pos + b * Vector3(0, 2.1, 1.12), turn, 2.2, Color("#0d47a1"), Color("#ffd54f"))
+
+
+func _terminal(c: Vector3) -> void:
+	var floor_material := tex("concrete", Color(0.72, 0.72, 0.74), 0.35)
+	box(Vector3(30, CURB, 30), floor_material, c + Vector3(0, CURB / 2, 0))
+	# Kanopi terminal
+	var steel := mat(Color("#6b7480"), 0.3, 0.7)
+	for dx in [-10.0, 0.0, 10.0]:
+		for dz in [-8.0, 8.0]:
+			cyl(0.18, 0.2, 5.5, steel, c + Vector3(dx, 2.9, dz))
+	box(Vector3(28, 0.5, 20), mat(Color("#1e5aa8"), 0.4), c + Vector3(0, 5.8, 0))
+	box(Vector3(28.2, 0.12, 20.2), mat(Color("#f4c300"), 0.5), c + Vector3(0, 6.08, 0))
+	sign_board("TERMINAL ROJALI", c + Vector3(0, 4.6, 10.2), 0, 10.0, Color("#0d47a1"), Color("#ffd54f"))
+	sign_board("TERMINAL ROJALI", c + Vector3(0, 4.6, -10.2), PI, 10.0, Color("#0d47a1"), Color("#ffd54f"))
+	# Jalur bus dan marka parkir
+	var white := mat(Color(0.9, 0.9, 0.86))
+	for i in range(-3, 4):
+		box(Vector3(0.18, 0.02, 18), white, c + Vector3(i * 4.0, 0.17, 0))
+	# Loket / ruang tunggu
+	solid(Vector3(10, 3.2, 4), tex("plaster", Color("#f0eadf")), c + Vector3(-9, 1.76, -10))
+	for dx in [-12.0, -9.0, -6.0]:
+		_window(c + Vector3(dx, 1.8, -7.95), 0, 1.8, 1.2, mat(Color("#d8dce0")))
+	sign_board("LOKET TIKET", c + Vector3(-9, 2.7, -7.9), 0, 4.5, Color("#1565c0"))
+	# Bus parkir statis (hiasan)
+	var bus_colors := [Color("#1e88e5"), Color("#2e7d32"), Color("#f57c00")]
+	for i in 3:
+		var bpos := c + Vector3(-8 + i * 8.0, CURB, 2.5)
+		var bus := car_model(bus_colors[i], "bus")
+		bus.position = bpos
+		bus.rotation.y = PI
+		add_child(bus)
+	# Bangku tunggu & penumpang
+	for dx in [-4.0, 0.0, 4.0]:
+		solid(Vector3(2.2, 0.1, 0.6), tex("wood"), c + Vector3(dx, 0.65, -5.5))
+		for sx in [-1.0, 1.0]:
+			box(Vector3(0.1, 0.65, 0.1), mat(Color("#555b62")), c + Vector3(dx + sx, 0.33, -5.7))
+		crowd.append({"pos": c + Vector3(dx, 0.16, -4.2), "face": PI, "pose": "sit"})
+	# Halte di sisi jalan
+	_bus_stop(c + Vector3(13.5, CURB, 8.0), -PI / 2)
+	_tree(c + Vector3(12, 0, -12))
+	_tree(c + Vector3(-13, 0, 12))
+
+
+func _toll(c: Vector3) -> void:
+	var asphalt := tex("asphalt", Color(0.75, 0.75, 0.77), 0.22, 0.7)
+	box(Vector3(30, CURB, 30), asphalt, c + Vector3(0, CURB / 2, 0))
+	var concrete := tex("concrete", Color(0.8, 0.8, 0.82), 0.4)
+	var blue := mat(Color("#1565c0"), 0.4)
+	var yellow := mat(Color("#f9c400"), 0.5)
+	# Gerbang tol melintang
+	solid(Vector3(26, 1.0, 3.0), concrete, c + Vector3(0, 0.66, -8))
+	solid(Vector3(26, 1.0, 3.0), concrete, c + Vector3(0, 0.66, 8))
+	for x in [-9.0, -3.0, 3.0, 9.0]:
+		collider(Vector3(0.7, 5.5, 0.7), c + Vector3(x, 2.9, -8))
+		box(Vector3(0.7, 5.5, 0.7), mat(Color("#d8dde2")), c + Vector3(x, 2.9, -8))
+		# palang
+		box(Vector3(0.2, 0.2, 5.6), mat(Color("#e53935")), c + Vector3(x, 1.2, -5.2))
+		box(Vector3(0.2, 0.2, 5.6), mat(Color("#f5f5f5")), c + Vector3(x, 1.2, -2.4))
+	box(Vector3(28, 0.8, 2.2), blue, c + Vector3(0, 5.8, -8))
+	sign_board("GERBANG TOL ROJALI", c + Vector3(0, 5.9, -6.8), 0, 12.0, Color("#0d47a1"), Color.WHITE)
+	# rambu
+	sign_board("TOL", c + Vector3(-10, 3.2, 9.2), 0, 2.4, Color("#1565c0"), Color.WHITE)
+	# marka jalur
+	for i in range(-5, 6):
+		box(Vector3(0.3, 0.02, 2.0), yellow, c + Vector3(i * 2.4, 0.18, 0))
+	# gardu
+	for x in [-9.0, -3.0, 3.0, 9.0]:
+		solid(Vector3(2.2, 2.2, 2.0), mat(Color("#dfe7ee"), 0.4), c + Vector3(x, 1.26, -10.5))
+		_window(c + Vector3(x, 1.5, -9.45), 0, 1.2, 1.0, mat(Color("#cfd8dc")))
+	_tree(c + Vector3(13, 0, 12))
+	_tree(c + Vector3(-13, 0, 12))
+
+
 # ---------------------------------------------------------------- tempat makan
 
 ## Meja dengan dua bangku.
@@ -735,6 +827,11 @@ func _street_life() -> void:
 	_billboard(Vector3(12, CURB, -13.5), 0.0, "KOPI NUSANTARA", Color("#6d4c41"))
 	_billboard(Vector3(-52, CURB, 13), PI / 2, "ES TEH SEGAR", Color("#00897b"))
 	_billboard(Vector3(52, CURB, -13), -PI / 2, "AYO NAIK OJEK", Color("#ef6c00"))
+	_billboard(Vector3(-92, CURB, -53), PI / 2, "BUS NUSANTARA", Color("#1565c0"))
+	_billboard(Vector3(92, CURB, 53), -PI / 2, "JURUSAN ANTAR KOTA", Color("#2e7d32"))
+	# Halte bus di tepi jalan utama (nuansa BUSSID)
+	for p in [Vector3(14.5, CURB, -60), Vector3(-54.5, CURB, 20), Vector3(54.5, CURB, -100), Vector3(-14.5, CURB, 100)]:
+		_bus_stop(p, PI / 2 if p.x > 0 else -PI / 2)
 
 
 ## Latar di luar area main: rumah, pepohonan, sungai, gunung, dan pagar tak terlihat.
@@ -784,11 +881,65 @@ func _wheel(parent: Node3D, pos: Vector3, radius: float) -> void:
 		_part(parent, m, data[2], pos, Vector3(0, 0, PI / 2))
 
 
-## kind: "sedan" atau "angkot".
+## kind: "sedan", "angkot", "bus", atau "truk".
 func car_model(color: Color, kind := "sedan") -> Node3D:
 	var car := Node3D.new()
 	var paint := mat(color, 0.16, 0.5)
 	var glass := mat(Color("#101c28"), 0.05, 0.8)
+	if kind == "bus":
+		# Badan bus ala BUSSID: panjang, tinggi, banyak jendela.
+		_extrude([Vector2(-5.2, 0.45), Vector2(5.2, 0.45), Vector2(5.3, 1.0), Vector2(4.8, 1.2), Vector2(-5.2, 1.2)], 2.5, paint, car)
+		_extrude([Vector2(-5.1, 1.2), Vector2(4.8, 1.2), Vector2(4.2, 2.7), Vector2(-5.1, 2.7)], 2.4, glass, car)
+		_part(car, _box_mesh(Vector3(2.55, 0.18, 9.8)), paint, Vector3(0, 2.78, -0.1))
+		# pilar jendela
+		for z in [-4.2, -2.8, -1.4, 0.0, 1.4, 2.8]:
+			_part(car, _box_mesh(Vector3(2.45, 1.2, 0.12)), paint, Vector3(0, 1.95, z))
+		# pintu depan
+		_part(car, _box_mesh(Vector3(0.08, 1.6, 1.1)), mat(Color("#cfd8dc"), 0.2, 0.6), Vector3(1.28, 1.25, 3.2))
+		# strip dan tulisan
+		_part(car, _box_mesh(Vector3(2.6, 0.35, 10.4)), mat(Color("#ffd54f"), 0.4), Vector3(0, 1.05, 0))
+		_part(car, _box_mesh(Vector3(2.62, 0.12, 10.5)), mat(Color("#ffffff"), 0.5), Vector3(0, 0.78, 0))
+		# lampu depan besar
+		var head := mat(Color("#fffbe0"))
+		head.emission_enabled = true
+		head.emission = Color("#fff3b0")
+		var tail := mat(Color("#ff2020"))
+		tail.emission_enabled = true
+		tail.emission = Color("#aa0000")
+		for x in [-0.85, 0.85]:
+			_part(car, _box_mesh(Vector3(0.55, 0.28, 0.08)), head, Vector3(x, 0.82, 5.25))
+			_part(car, _box_mesh(Vector3(0.55, 0.22, 0.08)), tail, Vector3(x, 1.0, -5.22))
+			_part(car, _box_mesh(Vector3(0.25, 0.18, 0.08)), mat(Color("#ff9800")), Vector3(x, 1.35, 5.2))
+		# spion
+		for x in [-1.45, 1.45]:
+			_part(car, _box_mesh(Vector3(0.35, 0.08, 0.25)), paint, Vector3(x, 1.9, 4.0))
+		for x in [-1.05, 1.05]:
+			for z in [-3.2, 3.2]:
+				_wheel(car, Vector3(x, 0.42, z), 0.46)
+		return car
+	if kind == "truk":
+		# Kepala truk
+		_extrude([Vector2(2.0, 0.45), Vector2(4.4, 0.45), Vector2(4.5, 1.0), Vector2(4.1, 1.2), Vector2(2.0, 1.2)], 2.2, paint, car)
+		_extrude([Vector2(2.1, 1.2), Vector2(4.1, 1.2), Vector2(3.5, 2.2), Vector2(2.1, 2.2)], 2.1, glass, car)
+		# bak truk
+		_part(car, _box_mesh(Vector3(2.5, 0.2, 6.2)), mat(Color("#7a4a2a"), 0.6), Vector3(0, 0.75, -1.2))
+		for x in [-1.2, 1.2]:
+			_part(car, _box_mesh(Vector3(0.1, 1.2, 6.2)), mat(Color("#8d5a36"), 0.7), Vector3(x, 1.45, -1.2))
+		_part(car, _box_mesh(Vector3(2.5, 1.2, 0.1)), mat(Color("#8d5a36"), 0.7), Vector3(0, 1.45, -4.25))
+		_part(car, _box_mesh(Vector3(2.5, 0.9, 0.1)), mat(Color("#8d5a36"), 0.7), Vector3(0, 1.3, 1.85))
+		var head := mat(Color("#fffbe0"))
+		head.emission_enabled = true
+		head.emission = Color("#fff3b0")
+		var tail := mat(Color("#ff2020"))
+		tail.emission_enabled = true
+		tail.emission = Color("#aa0000")
+		for x in [-0.75, 0.75]:
+			_part(car, _box_mesh(Vector3(0.45, 0.2, 0.08)), head, Vector3(x, 0.85, 4.52))
+			_part(car, _box_mesh(Vector3(0.45, 0.14, 0.08)), tail, Vector3(x, 0.9, -4.28))
+		for x in [-1.0, 1.0]:
+			for z in [-2.6, 3.1]:
+				_wheel(car, Vector3(x, 0.42, z), 0.46)
+		return car
 	var sedan := kind == "sedan"
 	if sedan:
 		_extrude([Vector2(-2.2, 0.4), Vector2(-1.9, 0.3), Vector2(2.0, 0.3), Vector2(2.26, 0.55), Vector2(2.15, 0.72), Vector2(1.6, 0.86),

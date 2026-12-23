@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [open-world]
+    branches: [open-world, rute-antarkota]
   workflow_dispatch:
 
 env:

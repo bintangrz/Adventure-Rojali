@@ -30,14 +30,19 @@ func _ready() -> void:
 		return (signf(sin(TAU * 392.0 * t)) + signf(sin(TAU * 494.0 * t))) * 0.18 * minf(1.0, (0.45 - t) * 12.0))
 	clips["punch"] = _wav(0.18, func(t: float) -> float:
 		return (sin(TAU * (130.0 - 300.0 * t) * t) * 0.8 + (randf() - 0.5) * 0.5) * exp(-t * 22.0))
+	# Klakson telolet: nada karangan sendiri.
+	var tune := [659.0, 784.0, 988.0, 784.0, 1175.0, 988.0, 784.0, 988.0, 1319.0]
+	clips["telolet"] = _wav(1.35, func(t: float) -> float:
+		var f: float = tune[mini(int(t / 0.15), 8)]
+		return (signf(sin(TAU * f * t)) * 0.16 + sin(TAU * f * 0.5 * t) * 0.18) * minf(1.0, (1.35 - t) * 10.0))
 	clips["coin"] = _wav(0.4, func(t: float) -> float:
 		return sin(TAU * (988.0 if t < 0.1 else 1319.0) * t) * exp(-t * 7.0) * 0.45)
 	clips["jump"] = _wav(0.14, func(t: float) -> float: return sin(TAU * (260.0 + 900.0 * t) * t) * exp(-t * 16.0) * 0.3)
 	# Musik dibuat sekali saat pengembangan, supaya game tidak macet saat dibuka.
-	var tune: AudioStreamWAV = load("res://audio/music.wav")
-	tune.loop_mode = AudioStreamWAV.LOOP_FORWARD
-	tune.loop_end = int(tune.get_length() * tune.mix_rate)
-	clips["music"] = tune
+	var bgm: AudioStreamWAV = load("res://audio/music.wav")
+	bgm.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	bgm.loop_end = int(bgm.get_length() * bgm.mix_rate)
+	clips["music"] = bgm
 	ambience.stream = clips["ambience"]
 	ambience.volume_db = -10
 	ambience.play()

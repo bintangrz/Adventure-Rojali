@@ -7,7 +7,8 @@ signal look(relative: Vector2)
 
 class Minimap extends Control:
 	const RADIUS := 95.0
-	const SCALE := 1.6
+	var zoom := 1.6
+	var route: Array = []
 	var me := Vector3.ZERO
 	var yaw := 0.0
 	var target := Vector3.ZERO
@@ -23,7 +24,7 @@ class Minimap extends Control:
 
 	## Posisi dunia ke posisi di peta, berputar mengikuti kamera.
 	func to_map(world: Vector3) -> Vector2:
-		return Vector2(world.x - me.x, world.z - me.z).rotated(yaw) * SCALE
+		return Vector2(world.x - me.x, world.z - me.z).rotated(yaw) * zoom
 
 	func _draw() -> void:
 		var c := Vector2(RADIUS, RADIUS)
@@ -42,11 +43,24 @@ class Minimap extends Control:
 						for p in piece:
 							moved.append(c + p)
 						draw_colored_polygon(moved, Color("#34363c"))
+		for i in route.size() - 1:
+			var road_shape := Geometry2D.offset_polyline(PackedVector2Array([to_map(route[i]), to_map(route[i + 1])]), 5.0)
+			for shape in road_shape:
+				for piece in Geometry2D.intersect_polygons(shape, circle):
+					var moved := PackedVector2Array()
+					for p in piece:
+						moved.append(c + p)
+					draw_colored_polygon(moved, Color("#34363c"))
 		for s in shops:
 			var at := to_map(s.pos)
 			if at.length() < RADIUS - 8:
 				draw_rect(Rect2(c + at - Vector2(4, 4), Vector2(8, 8)), Color("#ff7043"))
 		for v in vehicles:
+			if v.get_meta("kind") == "bus":
+				var spot := to_map(v.position)
+				if spot.length() < RADIUS - 8:
+					draw_rect(Rect2(c + spot - Vector2(6, 6), Vector2(12, 12)), Color("#2962ff"))
+				continue
 			var p := to_map(v.position)
 			if p.length() < RADIUS - 8:
 				draw_circle(c + p, 5, Color("#4fc3f7"))

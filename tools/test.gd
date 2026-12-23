@@ -80,5 +80,27 @@ func run() -> void:
 		game._buy(shop.menu[0], shop)
 		await frames(260)
 		check("makan di " + shop.name, game.money == 100000 - shop.menu[0][1] and game.fullness > 20 and game.eating <= 0)
+	# Keluar kota dengan bus lewat gerbang timur.
+	var bus = game.vehicles.filter(func(v): return v.get_meta("kind") == "bus")[0]
+	bus.position = Vector3(130, 0.05, 2)
+	bus.rotation.y = PI / 2
+	game.player.position = bus.position + Vector3(0, 0.2, 2.2)
+	game.player.reset_physics_interpolation()
+	await frames(5)
+	game._on_action("naik")
+	check("naik bus", game.riding == bus)
+	game.hud.stick = Vector2(0, -1)
+	await frames(500)
+	game.hud.stick = Vector2.ZERO
+	check("bus bisa keluar kota (x=%d)" % bus.position.x, bus.position.x > 250)
+	check("ada 4 terminal", game.city.terminals.size() == 4)
+	game.trip = {}
+	var wallet: int = game.money
+	for i in 4:
+		bus.set_meta("speed", 0.0)
+		bus.position = game.city.terminals[i].stop + Vector3(0, 0.05, 0)
+		await frames(5)
+		check("penumpang naik di " + game.city.terminals[i].name, game.trip.get("to", -1) == (i + 1) % 4)
+	check("ongkos bus dibayar", game.money > wallet + 200000)
 	print("Gagal: ", failures)
 	quit(1 if failures else 0)

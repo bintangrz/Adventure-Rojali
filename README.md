@@ -8,6 +8,7 @@ Game 3D open world third-person di kota bergaya Indonesia (Godot 4.8, Android).
 - Kampung, ruko, pasar, masjid, SPBU, sawah, Monas, gapura, dan minimap
 - Angkot dan mobil di jalan, suara mesin, klakson, langkah, dan musik bernuansa gamelan
 - Misi ojek dan tangkap copet
+- Rute antarkota bergaya simulator bus: Jakarta, Bandung, Yogyakarta, Surabaya (sekitar 5 km), bus bisa dikemudikan, angkut penumpang di terminal, klakson telolet
 
 ## Kontrol
 Joystick kiri untuk bergerak, geser layar untuk memutar kamera, tahan GAS / LARI untuk ngebut.

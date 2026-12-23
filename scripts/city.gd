@@ -18,6 +18,7 @@ const KINDS := {"g": "gedung", "r": "ruko", "m": "masjid", "s": "sawah", "M": "m
 	"k": "kampung", "p": "pasar", "e": "pecel", "L": "mall", "b": "spbu", "c": "candi", "h": "hutan", "l": "lapangan"}
 const HALF := 160
 const CURB := 0.16
+const Route := preload("res://scripts/route.gd")
 const SKY_SHADER := """
 shader_type sky;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -40,6 +41,7 @@ void sky() {
 var rng := RandomNumberGenerator.new()
 var cache := {}
 var batches := {}     # [material, petak] -> SurfaceTool
+var terminals: Array = []
 var shops: Array = []   # {pos, name, seat, face, table, menu: [[nama, harga, kenyang]]}
 var crowd: Array = []   # {pos, face, pose}: orang diam di suatu tempat
 
@@ -52,6 +54,7 @@ func _ready() -> void:
 		_block(center, kind_at(center))
 	_street_life()
 	_edges()
+	Route.new().build(self)
 	_bake()
 
 
@@ -112,8 +115,9 @@ func _bake() -> void:
 		var node := MeshInstance3D.new()
 		node.mesh = st.commit()
 		node.material_override = key[0]
-		if key[1].x >= -2 and key[1].x < 2 and key[1].y >= -2 and key[1].y < 2:
-			node.visibility_range_end = 260.0
+		# Petak jauh tidak digambar (kecuali benda besar seperti gunung dan tanah).
+		if node.get_aabb().size.x < 150 and node.get_aabb().size.z < 150:
+			node.visibility_range_end = 330.0
 		add_child(node)
 	batches.clear()
 
@@ -224,8 +228,8 @@ func _sky() -> void:
 
 func _ground() -> void:
 	box(Vector3(336, 1, 336), tex("asphalt", Color(0.8, 0.8, 0.82), 0.22, 0.7), Vector3(0, -0.5, 0))
-	box(Vector3(1000, 1, 1000), tex("grass", Color(0.8, 0.9, 0.7), 0.12, 1.0), Vector3(0, -0.6, 0))
-	collider(Vector3(700, 1, 700), Vector3(0, -0.5, 0))
+	box(Vector3(2800, 1, 2800), tex("grass", Color(0.8, 0.9, 0.7), 0.12, 1.0), Vector3(0, -0.6, 0))
+	collider(Vector3(2800, 1, 2800), Vector3(0, -0.5, 0))
 	var white := mat(Color(0.82, 0.82, 0.78))
 	var yellow := mat(Color(0.9, 0.7, 0.1))
 	for road in range(-HALF, HALF + 1, 40):
@@ -323,6 +327,20 @@ func _kampung(c: Vector3) -> void:
 	solid(Vector3(2.4, 0.3, 2.0), tex("wood"), c + Vector3(9, 0.6, 0))
 	roof(Vector3(3.0, 0.9, 2.6), tex("brick", Color(0.8, 0.35, 0.25), 1.3), c + Vector3(9, 2.95, 0))
 	sign_board("POS RONDA", c + Vector3(9, 2.3, 1.15), 0, 1.8, Color("#1b5e20"))
+
+
+## Satu ruko kecil untuk kota-kota di jalur antarkota.
+func _shop_row(pos: Vector3, turn: float, pick: int) -> void:
+	var names := ["RM PADANG", "WARUNG KOPI", "OLEH-OLEH", "BENGKEL", "TOKO MAJU", "SOTO & SATE", "APOTEK", "PULSA"]
+	var colors := [Color("#c62828"), Color("#1565c0"), Color("#2e7d32"), Color("#ef6c00"), Color("#6a1b9a")]
+	var facing := Basis(Vector3.UP, turn)
+	var accent: Color = colors[posmod(pick, 5)]
+	var along := absf(facing.z.x) > 0.5
+	solid(Vector3(6, 4.6, 9) if along else Vector3(9, 4.6, 6), tex("plaster", Color("#eee6d6"), 0.4), pos + Vector3(0, 2.3, 0))
+	var front := pos + facing.z * 3.05
+	box(Vector3(7, 2.4, 0.08), mat(Color("#1d2b3a"), 0.2, 0.6), front + Vector3(0, 1.2, 0), Vector3(0, turn, 0))
+	box(Vector3(9, 0.1, 1.4), mat(accent, 0.6), front + facing.z * 0.6 + Vector3(0, 2.7, 0), (facing * Basis(Vector3.RIGHT, 0.2)).get_euler())
+	sign_board(names[posmod(pick, 8)], front + facing.z * 0.1 + Vector3(0, 3.6, 0), turn, 7.0, accent)
 
 
 func _ruko(c: Vector3) -> void:
@@ -742,8 +760,10 @@ func _edges() -> void:
 	for i in range(-12, 13):
 		for side in [-1.0, 1.0]:
 			_house(Vector3(i * 14.0, 0, side * (HALF + 13.0)), 0.0 if side < 0 else PI)
-			_house(Vector3(side * (HALF + 13.0), 0, i * 14.0), PI / 2 if side < 0 else -PI / 2)
-			if i % 2 == 0:
+			# Gerbang keluar kota di timur dan barat.
+			if absi(i) > 1:
+				_house(Vector3(side * (HALF + 13.0), 0, i * 14.0), PI / 2 if side < 0 else -PI / 2)
+			if i % 2 == 0 and i != 0:
 				_tree(Vector3(i * 14.0 + 7, 0, side * (HALF + 21.0)))
 				_tree(Vector3(side * (HALF + 21.0), 0, i * 14.0 + 7))
 	box(Vector3(1000, 0.05, 14), mat(Color("#4f7f86"), 0.03, 0.6), Vector3(0, -0.07, -HALF - 36))
@@ -753,7 +773,10 @@ func _edges() -> void:
 		cyl(m[2] * 0.08, m[2], m[3], rock, Vector3(m[0] * 1.6, m[3] / 2.0 - 1, m[1] * 1.6), Vector3.ZERO, 24)
 	for side in [-1, 1]:
 		collider(Vector3(336, 8, 1), Vector3(0, 4, side * (HALF + 7)))
-		collider(Vector3(1, 8, 336), Vector3(side * (HALF + 7), 4, 0))
+		for half in [-1, 1]:
+			collider(Vector3(1, 8, 160), Vector3(side * (HALF + 7), 4, half * 88))
+		collider(Vector3(2400, 8, 1), Vector3(0, 4, 450 + side * 650))
+		collider(Vector3(1, 8, 1300), Vector3(side * 1100, 4, 450))
 
 
 # ---------------------------------------------------------------- kendaraan (dibuat per unit)
@@ -782,6 +805,41 @@ func _wheel(parent: Node3D, pos: Vector3, radius: float) -> void:
 		m.radial_segments = 16
 		m.rings = 1
 		_part(parent, m, data[2], pos, Vector3(0, 0, PI / 2))
+
+
+func bus_model(color: Color) -> Node3D:
+	var bus := Node3D.new()
+	var paint := mat(color, 0.18, 0.45)
+	var glass := mat(Color("#101c28"), 0.05, 0.8)
+	_extrude([Vector2(-5.0, 0.55), Vector2(4.9, 0.55), Vector2(5.05, 1.6), Vector2(-5.0, 1.6)], 2.6, paint, bus)
+	_extrude([Vector2(-5.0, 1.6), Vector2(5.05, 1.6), Vector2(4.75, 2.85), Vector2(-5.0, 2.85)], 2.52, glass, bus)
+	_extrude([Vector2(-5.0, 2.85), Vector2(4.8, 2.85), Vector2(4.4, 3.25), Vector2(-4.8, 3.25)], 2.6, paint, bus)
+	for z in [-4.9, -3.0, -1.0, 1.0, 3.0]:
+		_part(bus, _box_mesh(Vector3(2.62, 1.25, 0.12)), paint, Vector3(0, 2.22, z + 0.06))
+	_part(bus, _box_mesh(Vector3(2.63, 0.18, 9.8)), mat(Color("#ffca28"), 0.3, 0.4), Vector3(0, 1.35, 0))
+	for x in [-1.22, 1.22]:
+		for z in [-3.3, 3.2]:
+			_wheel(bus, Vector3(x, 0.55, z), 0.55)
+	var head := mat(Color("#fffbe0"))
+	head.emission_enabled = true
+	head.emission = Color("#fff3b0")
+	for x in [-0.85, 0.85]:
+		_part(bus, _box_mesh(Vector3(0.45, 0.22, 0.08)), head, Vector3(x, 0.95, 5.03))
+	# Lampu rem belakang.
+	var tail := mat(Color("#ff3d2e"))
+	tail.emission_enabled = true
+	tail.emission = Color("#c4160c")
+	for x in [-1.0, 1.0]:
+		_part(bus, _box_mesh(Vector3(0.3, 0.45, 0.06)), tail, Vector3(x, 1.05, -5.03))
+	for data in [[Vector3(0, 1.05, -5.07), PI], [Vector3(1.33, 1.0, 0), PI / 2], [Vector3(-1.33, 1.0, 0), -PI / 2], [Vector3(0, 3.05, 4.66), 0.0]]:
+		var label := Label3D.new()
+		label.text = "ROJALI JAYA"
+		label.font_size = 96
+		label.pixel_size = 0.0045 if data[1] == 0.0 or data[1] == PI else 0.008
+		label.position = data[0]
+		label.rotation.y = data[1]
+		bus.add_child(label)
+	return bus
 
 
 ## kind: "sedan" atau "angkot".

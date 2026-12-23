@@ -3,6 +3,7 @@ extends Node3D
 
 const HudScript := preload("res://scripts/hud.gd")
 const CityScript := preload("res://scripts/city.gd")
+const Route := preload("res://scripts/route.gd")
 const HumanScript := preload("res://scripts/human.gd")
 const Settings := preload("res://scripts/settings.gd")
 const SoundScript := preload("res://scripts/sound.gd")
@@ -31,6 +32,8 @@ var eating := 0.0
 var meal := []
 var plate: Node3D
 var people_still: Array = []
+var highway: Array = []
+var trip := {}            # perjalanan bus: {to, pay}
 var mission := {}            # type, step, target
 var marker: Node3D
 var message_timer := 0.0
@@ -49,6 +52,7 @@ func _ready() -> void:
 	_build_vehicles()
 	_build_people()
 	_build_crowd()
+	_build_highway()
 	_build_marker()
 	hud = HudScript.new()
 	add_child(hud)
@@ -61,6 +65,7 @@ func _ready() -> void:
 		look_idle = 0.0)
 	money = Settings.money
 	hud.minimap.shops = city.shops
+	hud.minimap.route = Route.POINTS
 	_apply_quality()
 	_new_mission("ojek")
 	hud.toast("Halo Rojali! Ikuti titik kuning di peta.")
@@ -140,6 +145,8 @@ func _add_vehicle(kind: String, pos: Vector3, heading: float, color: Color) -> C
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
 	box.size = Vector3(0.9, 1.0, 2.1) if kind == "motor" else Vector3(2.0, 1.1, 4.4)
+	if kind == "bus":
+		box.size = Vector3(2.6, 2.8, 10.0)
 	shape.shape = box
 	shape.position.y = box.size.y / 2 + 0.05
 	body.add_child(shape)
@@ -147,12 +154,15 @@ func _add_vehicle(kind: String, pos: Vector3, heading: float, color: Color) -> C
 		var model: Node3D = load("res://models/motor.glb").instantiate()
 		model.scale = Vector3.ONE * 1.25
 		body.add_child(model)
+	elif kind == "bus":
+		body.add_child(city.bus_model(color))
 	else:
 		body.add_child(city.car_model(color))
 	body.position = pos
 	body.rotation.y = heading
 	body.set_meta("kind", kind)
 	body.set_meta("speed", 0.0)
+	body.set_meta("length", box.size.z)
 	add_child(body)
 	vehicles.append(body)
 	return body
@@ -166,6 +176,11 @@ func _build_vehicles() -> void:
 	_add_vehicle("mobil", Vector3(123, 0.05, -70), 0, Color("#f9a825"))
 	_add_vehicle("mobil", Vector3(-117, 0.05, -100), PI, Color("#6a1b9a"))
 	_add_vehicle("mobil", Vector3(-43, 0.05, 30), 0, Color("#1565c0"))
+	_add_vehicle("bus", Vector3(-3.4, 0.05, 30), PI, Color("#0d47a1"))
+	var paints := [Color("#b71c1c"), Color("#1b5e20"), Color("#4a148c"), Color("#e65100")]
+	for i in city.terminals.size():
+		var t: Dictionary = city.terminals[i]
+		_add_vehicle("bus", t.stop + Vector3(0, 0.05, 0), t.heading, paints[i])
 	# Lalu lintas: berjalan lurus, lalu muncul lagi di sekitar pemain.
 	var colors := [Color("#eceff1"), Color("#1e88e5"), Color("#2e7d32"), Color("#37474f")]
 	for i in 18:
@@ -234,6 +249,44 @@ func _save_power(person: Node3D, from: Vector3) -> void:
 	person.anim.active = distance < 45
 
 
+## Kendaraan di jalur antarkota, lewat lajur kiri.
+func _build_highway() -> void:
+	var colors := [Color("#eceff1"), Color("#c62828"), Color("#1565c0"), Color("#f9a825")]
+	for i in 14:
+		var vehicle: Node3D = city.bus_model(colors[i % 4]) if i % 4 == 0 else city.car_model(colors[i % 4], "angkot" if i % 5 == 0 else "sedan")
+		add_child(vehicle)
+		highway.append({"node": vehicle, "s": i * Route.length() / 14.0, "way": 1.0 if i % 2 == 0 else -1.0, "speed": rng.randf_range(11, 17)})
+
+
+func _move_highway(delta: float) -> void:
+	var me: Vector3 = riding.position if riding else player.position
+	var outside := maxf(absf(me.x), absf(me.z)) > 175
+	var here := Route.nearest(me)
+	var total := Route.length()
+	for t in highway:
+		var car: Node3D = t.node
+		var spot := Route.at(t.s)
+		var forward: Vector3 = spot[1] * t.way
+		var to := me - car.position
+		var ahead := to.dot(forward)
+		if not (ahead > 0 and ahead < 14 and absf(to.dot(forward.cross(Vector3.UP))) < 2.4):
+			t.s += t.speed * t.way * delta
+		var jump: bool = t.s < 5 or t.s > total - 5
+		if jump:
+			t.s = fposmod(t.s, total - 12) + 6
+		# Jaga agar ada kendaraan di sekitar pemain.
+		if outside and car.position.distance_to(me) > 350:
+			t.s = clampf(here - t.way * rng.randf_range(120, 320), 6, total - 6)
+			jump = true
+		spot = Route.at(t.s)
+		forward = spot[1] * t.way
+		car.position = spot[0] - forward.cross(Vector3.UP) * 3.2
+		car.rotation.y = atan2(forward.x, forward.z)
+		car.visible = car.position.distance_to(me) < 300
+		if jump:
+			car.reset_physics_interpolation()
+
+
 func _build_marker() -> void:
 	marker = Node3D.new()
 	add_child(marker)
@@ -282,6 +335,11 @@ func _new_mission(type: String) -> void:
 
 
 func _mission_text() -> String:
+	if _on_bus():
+		if trip.is_empty():
+			return "Bus: berhenti di Terminal (titik kotak biru) untuk angkut penumpang"
+		var to: Dictionary = city.terminals[trip.to]
+		return "Bus ke %s: %.1f km (Rp%d)" % [to.name, fposmod(to.s - Route.nearest(riding.position), Route.length()) / 1000.0, trip.pay]
 	if mission.type == "copet":
 		return "Misi: tangkap copet berbaju hitam (PUKUL)"
 	return "Misi ojek: " + ("jemput penumpang" if mission.step == 0 else "antar ke tujuan (naik motor)")
@@ -293,8 +351,32 @@ func _reward(amount: int, text: String) -> void:
 	hud.toast(text + "  +Rp" + str(amount))
 
 
+func _on_bus() -> bool:
+	return riding != null and riding.get_meta("kind") == "bus"
+
+
+## Narik bus: berhenti di terminal untuk angkut, antar ke terminal kota berikutnya.
+func _update_trip() -> void:
+	marker.position = city.terminals[trip.to].stop if _on_bus() and not trip.is_empty() else mission.target
+	if not _on_bus() or absf(riding.get_meta("speed")) > 1.5:
+		return
+	for i in city.terminals.size():
+		var terminal: Dictionary = city.terminals[i]
+		if riding.position.distance_to(terminal.stop) > 20:
+			continue
+		if not trip.is_empty() and trip.to != i:
+			return
+		if not trip.is_empty():
+			_reward(trip.pay, "Sampai di Terminal %s!" % terminal.name)
+		var next: int = (i + 1) % city.terminals.size()
+		var far: float = fposmod(city.terminals[next].s - terminal.s, Route.length())
+		trip = {"to": next, "pay": int(far / 10) * 1000}
+		hud.toast("Penumpang naik. Tujuan: " + city.terminals[next].name)
+		sound.play("telolet", -6)
+
+
 func _update_mission() -> void:
-	if mission.type != "ojek":
+	if mission.type != "ojek" or _on_bus():
 		return
 	var body: Node3D = riding if riding else player
 	if Vector2(body.position.x - mission.target.x, body.position.z - mission.target.z).length() > 4.0:
@@ -323,7 +405,10 @@ func _nearest_vehicle() -> CharacterBody3D:
 	var found: CharacterBody3D
 	var best := 3.4
 	for v in vehicles:
-		var d: float = v.position.distance_to(player.position)
+		# Diukur ke badan kendaraan supaya bus panjang bisa dinaiki dari samping.
+		var local: Vector3 = v.transform.affine_inverse() * player.position
+		var half: float = maxf(v.get_meta("length") / 2 - 1.5, 0.0)
+		var d: float = local.distance_to(Vector3(0, 0, clampf(local.z, -half, half)))
 		if d < best:
 			best = d
 			found = v
@@ -391,7 +476,10 @@ func _on_action(id: String) -> void:
 	if id == "menu":
 		_back_to_menu()
 	elif id == "klakson":
-		sound.play("horn", -5, 1.25 if riding and riding.get_meta("kind") == "motor" else 1.0)
+		if riding and riding.get_meta("kind") == "bus":
+			sound.play("telolet", -4)
+		else:
+			sound.play("horn", -5, 1.25 if riding and riding.get_meta("kind") == "motor" else 1.0)
 	elif id == "musik":
 		hud.toast("Musik " + ("nyala" if sound.toggle_music() else "mati"))
 	elif id == "naik":
@@ -441,7 +529,7 @@ func _mount(v: CharacterBody3D) -> void:
 	player.get_child(0).disabled = true
 	player.velocity = Vector3.ZERO
 	arm.add_excluded_object(v.get_rid())
-	arm.spring_length = 6.5
+	arm.spring_length = 11.0 if v.get_meta("kind") == "bus" else 6.5
 	player_model.visible = v.get_meta("kind") == "motor"
 	player_model.play("sit")
 	yaw = v.rotation.y + PI
@@ -452,11 +540,11 @@ func _mount(v: CharacterBody3D) -> void:
 func _dismount() -> void:
 	var side := riding.global_basis.x.normalized()
 	var space := get_world_3d().direct_space_state
-	var spot := riding.position + side * 1.8
+	var spot := riding.position + side * 2.0
 	var query := PhysicsRayQueryParameters3D.create(riding.position + Vector3.UP, spot + Vector3.UP)
 	query.exclude = [riding.get_rid()]
 	if space.intersect_ray(query):
-		spot = riding.position - side * 1.8
+		spot = riding.position - side * 2.0
 	var riding_heading := riding.rotation.y
 	riding.set_meta("speed", 0.0)
 	riding.get_child(1).rotation.z = 0.0
@@ -490,7 +578,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		_walk(stick, delta)
 	_move_world(delta)
+	_update_trip()
 	_update_mission()
+	_move_highway(delta)
 	_update_camera(delta)
 
 	var near := _nearest_vehicle() if riding == null else null
@@ -501,7 +591,8 @@ func _physics_process(delta: float) -> void:
 		label = ""
 	var speed: float = absf(riding.get_meta("speed")) * 3.6 if riding else 0.0
 	hud.refresh(label, riding != null, money, int(fullness), _mission_text(), int(speed))
-	hud.minimap.update_view(riding.position if riding else player.position, yaw, mission.target, vehicles)
+	hud.minimap.zoom = 0.6 if _on_bus() else 1.6
+	hud.minimap.update_view(riding.position if riding else player.position, yaw, marker.position, vehicles)
 
 
 func _walk(stick: Vector2, delta: float) -> void:
@@ -543,14 +634,15 @@ func _walk(stick: Vector2, delta: float) -> void:
 
 
 func _drive(stick: Vector2, delta: float) -> void:
-	var top: float = 24.0 if riding.get_meta("kind") == "mobil" else 20.0
+	var kind: String = riding.get_meta("kind")
+	var top: float = {"mobil": 32.0, "motor": 26.0, "bus": 26.0}[kind]
 	if not hud.running:
 		top *= 0.65
 	var speed: float = riding.get_meta("speed")
 	speed = move_toward(speed, -stick.y * top, (20.0 if absf(stick.y) > 0.1 else 8.0) * delta)
 	var turn := clampf(speed / 6.0, -1.0, 1.0)
 	steer = move_toward(steer, stick.x, 4.5 * delta)
-	riding.rotation.y -= steer * turn * 1.9 * delta
+	riding.rotation.y -= steer * turn * (1.1 if kind == "bus" else 1.9) * delta
 	var forward := riding.global_basis.z.normalized()
 	riding.velocity = forward * speed + Vector3(0, -6, 0)
 	riding.move_and_slide()
@@ -618,7 +710,8 @@ func _move_world(delta: float) -> void:
 
 func _update_camera(delta: float) -> void:
 	var body: Node3D = riding if riding else player
-	rig.position = rig.position.lerp(body.position + Vector3(0, 1.75, 0), 1.0 - exp(-11 * delta))
+	var height := 3.6 if riding and riding.get_meta("kind") == "bus" else 1.75
+	rig.position = rig.position.lerp(body.position + Vector3(0, height, 0), 1.0 - exp(-11 * delta))
 	rig.rotation = Vector3(pitch, lerp_angle(rig.rotation.y, yaw, 1.0 - exp(-18 * delta)), 0)
 	var pace: float = absf(riding.get_meta("speed")) if riding else 0.0
 	camera.fov = lerpf(camera.fov, 62.0 + pace * 0.6, 4 * delta)

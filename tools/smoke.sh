@@ -49,6 +49,7 @@ show build/smoke/game.png game
 adb logcat -d > build/smoke/logcat.txt
 if grep -q "FATAL EXCEPTION\|Fatal signal" build/smoke/logcat.txt; then fail "ada crash di log"; fi
 grep -c "Program linking failed" build/smoke/logcat.txt | sed "s/^/JUMLAH SHADER GAGAL: /" || true
+grep -m1 -A14 "Program linking failed" build/smoke/logcat.txt | cut -c1-600 | sed "s/^/SHADERLOG /" || true
 echo "LOLOS: game terbuka dan tetap berjalan ($W x $H)"
 grep -E " godot " build/smoke/logcat.txt | grep -E "ERROR|WARNING|ROJALI" | head -30
 adb shell dumpsys meminfo $PKG | grep -E "TOTAL" | head -3

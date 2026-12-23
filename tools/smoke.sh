@@ -15,9 +15,15 @@ wait_for() {
   return 1
 }
 
+# Cetak tangkapan layar kecil ke log (base64).
+show() {
+  convert "$1" -resize 480x -quality 55 jpg:- | base64 -w 200 | sed "s/^/IMG $2 /"
+}
+
 fail() {
   echo "GAGAL: $1"
   adb exec-out screencap -p > build/smoke/gagal.png || true
+  show build/smoke/gagal.png gagal || true
   adb logcat -d > build/smoke/logcat.txt
   grep -E "godot|FATAL|AndroidRuntime|DEBUG|lowmemory|ANR" build/smoke/logcat.txt | tail -80
   exit 1
@@ -28,17 +34,21 @@ sleep 8
 adb exec-out screencap -p > build/smoke/menu.png
 # Ukuran layar landscape diambil dari tangkapan layar; tombol MAIN di dekat tengah.
 read -r W H < <(python3 -c "import struct;d=open('build/smoke/menu.png','rb').read(24);print(*struct.unpack('>II',d[16:24]))")
-for Y in 45 50; do
-  adb shell input tap $((W / 2)) $((H * Y / 100))
-  sleep 4
+show build/smoke/menu.png menu
+for _ in 1 2 3; do
+  # Tahan sebentar supaya sentuhan terbaca walau emulator lambat.
+  adb shell input swipe $((W / 2)) $((H * 42 / 100)) $((W / 2)) $((H * 42 / 100)) 250
+  sleep 15
   adb logcat -d | grep -q "ROJALI: memuat kota" && break
 done
 wait_for "ROJALI: kota siap" || fail "kota tidak selesai dimuat"
 sleep 40
 adb shell pidof $PKG >/dev/null || fail "game tertutup sendiri"
 adb exec-out screencap -p > build/smoke/game.png
+show build/smoke/game.png game
 adb logcat -d > build/smoke/logcat.txt
 if grep -q "FATAL EXCEPTION\|Fatal signal" build/smoke/logcat.txt; then fail "ada crash di log"; fi
+grep -c "Program linking failed" build/smoke/logcat.txt | sed "s/^/JUMLAH SHADER GAGAL: /" || true
 echo "LOLOS: game terbuka dan tetap berjalan ($W x $H)"
 grep -E " godot " build/smoke/logcat.txt | grep -E "ERROR|WARNING|ROJALI" | head -30
 adb shell dumpsys meminfo $PKG | grep -E "TOTAL" | head -3

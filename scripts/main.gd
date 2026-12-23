@@ -71,6 +71,10 @@ func _ready() -> void:
 	_new_mission("ojek")
 	hud.toast("Halo Rojali! Ikuti titik kuning di peta.")
 	print("ROJALI: kota siap")
+	if OS.has_feature("diag"):
+		var diag: Node = load("res://scripts/diag.gd").new()
+		diag.game = self
+		add_child(diag)
 
 
 func _apply_quality() -> void:

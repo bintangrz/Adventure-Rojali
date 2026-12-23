@@ -46,6 +46,12 @@ sleep 40
 adb shell pidof $PKG >/dev/null || fail "game tertutup sendiri"
 adb exec-out screencap -p > build/smoke/game.png
 show build/smoke/game.png game
+for step in A B C D E; do
+  wait_for "ROJALI: diag $step" || break
+  sleep 3
+  adb exec-out screencap -p > build/smoke/diag$step.png
+  show build/smoke/diag$step.png diag$step
+done
 adb logcat -d > build/smoke/logcat.txt
 if grep -q "FATAL EXCEPTION\|Fatal signal" build/smoke/logcat.txt; then fail "ada crash di log"; fi
 grep -c "Program linking failed" build/smoke/logcat.txt | sed "s/^/JUMLAH SHADER GAGAL: /" || true

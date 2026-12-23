@@ -32,8 +32,8 @@ class Minimap extends Control:
 		var circle := PackedVector2Array()
 		for i in 32:
 			circle.append(Vector2.from_angle(i * TAU / 32) * (RADIUS - 2))
-		for road in range(-240, 241, 40):
-			for line in [[Vector3(road, 0, -245), Vector3(road, 0, 245)], [Vector3(-245, 0, road), Vector3(245, 0, road)]]:
+		for road in range(-320, 321, 40):
+			for line in [[Vector3(road, 0, -325), Vector3(road, 0, 325)], [Vector3(-325, 0, road), Vector3(325, 0, road)]]:
 				# Potong jalan persis di tepi lingkaran.
 				var ribbon := Geometry2D.offset_polyline(PackedVector2Array([to_map(line[0]), to_map(line[1])]), 7.0)
 				for shape in ribbon:

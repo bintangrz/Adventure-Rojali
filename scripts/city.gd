@@ -2,27 +2,31 @@ extends Node3D
 ## Kota Indonesia: kampung, ruko, pasar, masjid, SPBU, sawah, sungai, Monas, dan taman.
 ## Semua benda diam digabung per material dan per petak supaya ringan di HP.
 
-## Peta 12x12 petak (lebih luas, nuansa rute BUSSID), baris paling atas = utara.
+## Peta 16x16 petak (sangat luas, nuansa rute lintas kota ala BUSSID), baris paling atas = utara.
 ## g gedung, r ruko, m masjid, s sawah, M monas, t taman, k kampung, p pasar, b SPBU, c candi, h hutan, l lapangan
-## T terminal bus, o gerbang tol
+## T terminal bus, o gerbang tol, R rest area, P pos polisi
 const LAYOUT := [
-	"hhssoTsshshk",
-	"kskkprkkrssh",
-	"oThhsskmkhTs",
-	"skTsTkkrkcsh",
-	"krssrmstslpk",
-	"hskkrMtssgrk",
-	"skkkkeLggkks",
-	"TkprkkbkggsT",
-	"hsokrlrpkkso",
-	"krsshkTmshkh",
-	"skskkrspkrok",
-	"hhssTohsshsh",
+	"hhssshhTshhsshhk",
+	"hskksskkrskkskhT",
+	"ssRRsskkssRRssks",
+	"kkooTssppssToohk",
+	"shhhhhsskmkhhhss",
+	"sTssTsTkkrkcsTsT",
+	"skksssrmstslkssk",
+	"hrPkkkrMtssgkPrh",
+	"sskkkkkeLggkkssh",
+	"TprrprkkbkggrpTo",
+	"sksookrlrpkksksk",
+	"hhsosshkTmshohhT",
+	"ksRRsskkssRRssks",
+	"koopTspbspToopkh",
+	"hskksshhsskksshs",
+	"hhsshhTTshhsshhT",
 ]
 const KINDS := {"g": "gedung", "r": "ruko", "m": "masjid", "s": "sawah", "M": "monas", "t": "taman",
 	"k": "kampung", "p": "pasar", "e": "pecel", "L": "mall", "b": "spbu", "c": "candi", "h": "hutan", "l": "lapangan",
-	"T": "terminal", "o": "tol"}
-const HALF := 240
+	"T": "terminal", "o": "tol", "R": "rest", "P": "polisi"}
+const HALF := 320
 const CURB := 0.16
 const SKY_SHADER := """
 shader_type sky;
@@ -63,15 +67,15 @@ func _ready() -> void:
 
 static func centers() -> Array:
 	var result: Array = []
-	for row in 12:
-		for column in 12:
+	for row in 16:
+		for column in 16:
 			result.append(Vector3(column * 40 - HALF + 20, 0, row * 40 - HALF + 20))
 	return result
 
 
 static func kind_at(center: Vector3) -> String:
-	var row := clampi(int((center.z + HALF) / 40), 0, 11)
-	var col := clampi(int((center.x + HALF) / 40), 0, 11)
+	var row := clampi(int((center.z + HALF) / 40), 0, 15)
+	var col := clampi(int((center.x + HALF) / 40), 0, 15)
 	return KINDS[LAYOUT[row][col]]
 
 
@@ -259,7 +263,7 @@ func _block(center: Vector3, kind: String) -> void:
 		floor_material = tex("grass", Color(0.85, 1.0, 0.7), 0.25, 1.0)
 	elif kind in ["kampung", "terminal"]:
 		floor_material = tex("concrete", Color(0.85, 0.82, 0.76), 0.35)
-	elif kind == "tol":
+	elif kind in ["tol", "rest", "polisi"]:
 		floor_material = tex("asphalt", Color(0.75, 0.75, 0.77), 0.22, 0.7)
 	box(Vector3(30, CURB, 30), floor_material, center + Vector3(0, CURB / 2, 0))
 	# Kanstin hitam putih.
@@ -285,6 +289,8 @@ func _block(center: Vector3, kind: String) -> void:
 		"lapangan": _field(center)
 		"terminal": _terminal(center)
 		"tol": _toll(center)
+		"rest": _rest_area(center)
+		"polisi": _police_post(center)
 
 
 # ---------------------------------------------------------------- kawasan
@@ -634,6 +640,66 @@ func _toll(c: Vector3) -> void:
 	_tree(c + Vector3(-13, 0, 12))
 
 
+func _rest_area(c: Vector3) -> void:
+	# Area parkir luas ala rest area jalan tol
+	var asphalt := tex("asphalt", Color(0.72, 0.72, 0.74), 0.22, 0.7)
+	box(Vector3(30, CURB, 30), asphalt, c + Vector3(0, CURB / 2, 0))
+	# Kanopi tempat duduk
+	var metal := mat(Color("#6b7480"), 0.3, 0.7)
+	for dx in [-6.0, 6.0]:
+		for dz in [-4.0, 4.0]:
+			cyl(0.14, 0.16, 3.8, metal, c + Vector3(dx, 2.0, dz))
+	box(Vector3(14, 0.25, 10), mat(Color("#2e7d32"), 0.4), c + Vector3(0, 4.0, 0))
+	sign_board("REST AREA KM 88", c + Vector3(0, 3.2, 5.2), 0, 8.0, Color("#1b5e20"), Color("#ffd54f"))
+	# Warung kecil
+	solid(Vector3(8, 3.0, 4.5), tex("plaster", Color("#f3efe0")), c + Vector3(-8, 1.66, -8))
+	for dx in [-10.5, -8.0, -5.5]:
+		_window(c + Vector3(dx, 1.7, -5.7), 0, 1.5, 1.1, mat(Color("#dbe8f0")))
+	sign_board("MUSHOLA & WARUNG", c + Vector3(-8, 2.8, -5.65), 0, 5.5, Color("#1565c0"))
+	# Meja parkir
+	for dx in [2.0, 8.0]:
+		_table(c + Vector3(dx, 0, -7), tex("wood"))
+	# Parkir bus/truk hiasan
+	var bus := car_model(Color("#1565c0"), "bus")
+	bus.position = c + Vector3(8, CURB, 6)
+	bus.rotation.y = -PI / 2
+	add_child(bus)
+	var truk := car_model(Color("#8d5a36"), "truk")
+	truk.position = c + Vector3(-8, CURB, 7)
+	truk.rotation.y = -PI / 2
+	add_child(truk)
+	_tree(c + Vector3(-13, 0, 12))
+	_tree(c + Vector3(13, 0, -12))
+	_bus_stop(c + Vector3(14.5, CURB, 0), -PI / 2)
+	crowd.append({"pos": c + Vector3(2, 0.16, -5.8), "face": 0.0, "pose": "sit"})
+
+
+func _police_post(c: Vector3) -> void:
+	var asphalt := tex("asphalt", Color(0.72, 0.72, 0.74), 0.22, 0.7)
+	box(Vector3(30, CURB, 30), asphalt, c + Vector3(0, CURB / 2, 0))
+	var white := tex("plaster", Color("#f4f4f0"))
+	var blue := mat(Color("#1565c0"), 0.4)
+	solid(Vector3(7, 3.2, 5), white, c + Vector3(-8, 1.76, -6))
+	box(Vector3(7.2, 0.3, 5.2), blue, c + Vector3(-8, 3.4, -6))
+	for dx in [-10.0, -8.0, -6.0]:
+		_window(c + Vector3(dx, 1.8, -3.45), 0, 1.2, 1.0, mat(Color("#cfd8dc")))
+	sign_board("POS POLISI", c + Vector3(-8, 2.9, -3.35), 0, 4.5, Color("#0d47a1"), Color.WHITE)
+	# Pembatas jalan
+	for i in 5:
+		var x := -6.0 + i * 3.0
+		box(Vector3(0.18, 1.0, 0.18), mat(Color("#f5f5f0")), c + Vector3(x, 0.66, 2))
+		box(Vector3(2.4, 0.2, 0.12), mat(Color("#e53935") if i % 2 == 0 else Color.WHITE), c + Vector3(x + 1.2, 0.9, 2))
+	# Mobil polisi (hiasan)
+	var car := car_model(Color("#1a237e"), "sedan")
+	car.position = c + Vector3(8, CURB, -4)
+	car.rotation.y = PI / 2
+	add_child(car)
+	box(Vector3(0.9, 0.12, 0.25), mat(Color("#1565c0")), c + Vector3(8, 1.15, -4))
+	box(Vector3(0.4, 0.12, 0.25), mat(Color("#e53935")), c + Vector3(8.25, 1.15, -4))
+	_tree(c + Vector3(12, 0, 10))
+	_pole(c + Vector3(5, 0, -10))
+
+
 # ---------------------------------------------------------------- tempat makan
 
 ## Meja dengan dua bangku.
@@ -846,7 +912,7 @@ func _street_life() -> void:
 
 ## Latar di luar area main: rumah, pepohonan, sungai, gunung, dan pagar tak terlihat.
 func _edges() -> void:
-	for i in range(-18, 19):
+	for i in range(-24, 25):
 		for side in [-1.0, 1.0]:
 			_house(Vector3(i * 14.0, 0, side * (HALF + 13.0)), 0.0 if side < 0 else PI)
 			_house(Vector3(side * (HALF + 13.0), 0, i * 14.0), PI / 2 if side < 0 else -PI / 2)
